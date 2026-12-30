@@ -7,6 +7,39 @@ static alloc_region_t kern_region, user_region;
 static uint8 kern_allocated[(KERN_PAGES + 7) / 8];
 static uint8 user_allocated[((128 * 1024 * 1024 / PGSIZE) + 7) / 8];
 
+#ifdef OSLAB_COW
+// The allocation bit counts the first owner. Only user data pages can be shared.
+// No user aliases or shared address spaces: at most one reference per process.
+_Static_assert(N_PROC <= 256, "user page refcount width");
+static uint8 extra_refs[sizeof(user_allocated) * 8];
+
+static uint32 live_index(uint64 page)
+{
+    assert(page >= user_region.begin && page < user_region.end && !(page % PGSIZE),
+           "pmem: invalid shared page");
+    uint32 i = (page - user_region.begin) / PGSIZE;
+    assert(user_allocated[i / 8] & (1u << (i % 8)), "pmem: sharing a free page");
+    return i;
+}
+
+void pmem_share(uint64 page)
+{
+    spinlock_acquire(&user_region.lk);
+    uint32 i = live_index(page);
+    assert(extra_refs[i] < N_PROC - 1, "pmem: too many user page owners");
+    extra_refs[i]++;
+    spinlock_release(&user_region.lk);
+}
+
+unsigned pmem_refs(uint64 page)
+{
+    spinlock_acquire(&user_region.lk);
+    unsigned refs = 1u + extra_refs[live_index(page)];
+    spinlock_release(&user_region.lk);
+    return refs;
+}
+#endif
+
 static void region_init(alloc_region_t *region, uint64 begin, uint64 end, char *name)
 {
     region->begin = begin;
@@ -125,6 +158,13 @@ void pmem_free(uint64 page, bool in_kernel)
         spinlock_release(&region->lk);
         panic("pmem_free: duplicate free");
     }
+#ifdef OSLAB_COW
+    if (!in_kernel && extra_refs[index]) {
+        extra_refs[index]--;
+        spinlock_release(&region->lk);
+        return;
+    }
+#endif
     bits[index / 8] &= ~mask;
 
     page_node_t *node = (page_node_t *)page;

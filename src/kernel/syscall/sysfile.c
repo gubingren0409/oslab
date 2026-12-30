@@ -17,7 +17,14 @@ static bool user_range(uint64 addr,uint64 len,int perm)
     uint64 end=addr+len;
     for (uint64 page=PGROUNDDOWN(addr);page<end;page+=PGSIZE) {
         pte_t *pte=vm_getpte(myproc()->pgtbl,page,false);
-        if (!pte || PTE_CHECK(*pte) || (*pte&(PTE_V|PTE_U|perm))!=(PTE_V|PTE_U|perm)) return false;
+        if (!pte || PTE_CHECK(*pte) || (*pte & (PTE_V|PTE_U)) != (PTE_V|PTE_U))
+            return false;
+#ifdef OSLAB_COW
+        // Check logical access now. Only uvm_copyout splits pages actually written.
+        if (perm == PTE_W && (*pte & PTE_COW))
+            continue;
+#endif
+        if ((*pte & perm) != perm) return false;
     }
     return true;
 }

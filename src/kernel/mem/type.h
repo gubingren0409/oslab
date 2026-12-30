@@ -122,6 +122,10 @@ typedef pte_t *pgtbl_t;
 #define PTE_G (1 << 5) // global
 #define PTE_A (1 << 6) // accessed
 #define PTE_D (1 << 7) // dirty
+#ifdef OSLAB_COW
+// RSW[0] marks COW on a leaf only. Non-leaves use it during table creation.
+#define PTE_COW (1ul << 8)
+#endif
 #ifdef VISIONFIVE2
 #define PTE_MACHINE (PTE_A | PTE_D)
 #else

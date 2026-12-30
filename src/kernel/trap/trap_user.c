@@ -91,6 +91,13 @@ void trap_user_handler(void)
         intr_on();
         syscall();
     }
+#ifdef OSLAB_COW
+    else if (cause == 15 && stval >= USER_BASE && stval < TRAPFRAME &&
+             uvm_break_cow(vm_getpte(proc->pgtbl, stval, false)) == 0)
+    {
+        // Retry the faulting store at the same sepc.
+    }
+#endif
     else if (cause == 13 || cause == 15)
     {
         int64 pages = uvm_ustack_grow(proc->pgtbl, proc->ustack_npage, stval);

@@ -263,7 +263,7 @@ fail:
     return -1;
 }
 
-static int vm_copy_user_level(pgtbl_t old, pgtbl_t new, int level, uint64 prefix)
+static int vm_copy_user_level(pgtbl_t old, pgtbl_t new, int level, uint64 prefix, bool share)
 {
     for (int i = 0; i < 512; i++)
     {
@@ -274,7 +274,7 @@ static int vm_copy_user_level(pgtbl_t old, pgtbl_t new, int level, uint64 prefix
         if (PTE_CHECK(src))
         {
             assert(level > 0, "vm_user_copy: malformed table");
-            if (vm_copy_user_level(pte_child(src, false), new, level - 1, va) < 0)
+            if (vm_copy_user_level(pte_child(src, false), new, level - 1, va, share) < 0)
                 return -1;
         }
         else if (src & PTE_U)
@@ -283,6 +283,18 @@ static int vm_copy_user_level(pgtbl_t old, pgtbl_t new, int level, uint64 prefix
             pte_t *dst = vm_getpte_txn(new, va, true);
             if (dst == NULL || *dst != 0)
                 return -1;
+#ifdef OSLAB_COW
+            if (share) {
+                pmem_share(PTE_TO_PA(src));
+                if (src & PTE_W)
+                    src = (src & ~PTE_W) | PTE_COW;
+                *dst = src | PTE_SW_USER_NEW;
+                continue;
+            }
+            // A deep copy of a COW mapping is independent and writable.
+            if (src & PTE_COW)
+                src |= PTE_W;
+#endif
             void *page = pmem_alloc(false);
             if (page == NULL)
                 return -1;
@@ -294,16 +306,47 @@ static int vm_copy_user_level(pgtbl_t old, pgtbl_t new, int level, uint64 prefix
     return 0;
 }
 
-int vm_user_copy(pgtbl_t old, pgtbl_t new)
+static int vm_clone_user(pgtbl_t old, pgtbl_t new, bool share)
 {
     if (old == NULL || new == NULL || old == new)
         return -1;
-    bool success = vm_copy_user_level(old, new, 2, 0) == 0;
+    bool success = vm_copy_user_level(old, new, 2, 0, share) == 0;
     vm_finish_user_leaves(new, success);
     vm_finish_txn(new, success);
     asm volatile("fence.i" ::: "memory");
     return success ? 0 : -1;
 }
+
+int vm_user_copy(pgtbl_t old, pgtbl_t new)
+{
+    return vm_clone_user(old, new, false);
+}
+
+#ifdef OSLAB_COW
+static void protect_writable_leaves(pgtbl_t table)
+{
+    for (int i = 0; i < 512; i++) {
+        pte_t entry = table[i];
+        if (!(entry & PTE_V))
+            continue;
+        if (PTE_CHECK(entry))
+            protect_writable_leaves(pte_child(entry, false));
+        else if ((entry & (PTE_U | PTE_W)) == (PTE_U | PTE_W))
+            table[i] = (entry & ~PTE_W) | PTE_COW;
+    }
+}
+
+int vm_fork_share(pgtbl_t old, pgtbl_t new)
+{
+    // The child is still EMBRYO and this is the only thread using old.
+    // A failed clone drops its new references without touching parent PTEs.
+    if (vm_clone_user(old, new, true) < 0)
+        return -1;
+    protect_writable_leaves(old);
+    sfence_vma();
+    return 0;
+}
+#endif
 
 void vm_unmappages(pgtbl_t pgtbl, uint64 va, uint64 len, bool freeit)
 {

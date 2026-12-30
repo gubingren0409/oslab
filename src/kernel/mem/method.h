@@ -8,6 +8,12 @@ uint32 pmem_available(bool in_kernel);
 void pmem_stat(uint32 *kernel_pages,uint32 *user_pages);
 void *pmem_alloc(bool in_kernel);
 void pmem_free(uint64 page, bool in_kernel);
+#ifdef OSLAB_COW
+void pmem_share(uint64 page);
+unsigned pmem_refs(uint64 page);
+int vm_fork_share(pgtbl_t old, pgtbl_t new);
+int uvm_break_cow(pte_t *pte);
+#endif
 
 /* kvm.c: 内核态虚拟内存管理 + 页表通用函数 */
 

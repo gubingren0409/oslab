@@ -163,9 +163,6 @@ int proc_fork(void)
     proc_t *child = proc_alloc();
     if (child == NULL)
         return -1;
-    if (uvm_copy_pgtbl(parent->pgtbl, child->pgtbl, parent->heap_top,
-                       parent->ustack_npage, parent->mmap) < 0)
-        goto fail;
     mmap_region_t **link = &child->mmap;
     for (mmap_region_t *r = parent->mmap; r != NULL; r = r->next)
     {
@@ -177,6 +174,14 @@ int proc_fork(void)
         *link = node;
         link = &node->next;
     }
+    // Copy metadata first. Building the address space is the last fallible step.
+#ifdef OSLAB_COW
+    if (vm_fork_share(parent->pgtbl, child->pgtbl) < 0)
+#else
+    if (uvm_copy_pgtbl(parent->pgtbl, child->pgtbl, parent->heap_top,
+                       parent->ustack_npage, parent->mmap) < 0)
+#endif
+        goto fail;
     child->heap_top = parent->heap_top;
     child->heap_base = parent->heap_base;
     child->cwd = parent->cwd ? inode_dup(parent->cwd) : NULL;

@@ -39,3 +39,6 @@ uint64 sys_chdir(void);
 uint64 sys_print_cwd(void);
 uint64 sys_link(void);
 uint64 sys_unlink(void);
+#ifdef OSLAB_PLUS
+uint64 sys_vmstat(void);
+#endif

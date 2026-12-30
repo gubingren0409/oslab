@@ -1,10 +1,42 @@
 #include "mod.h"
 
+#ifdef OSLAB_COW
+// The current process alone may change this PTE. Its reference pins the
+// source through the copy, even when another hart exits or splits first.
+int uvm_break_cow(pte_t *pte)
+{
+    const uint64 mask = PTE_V | PTE_U | PTE_R | PTE_COW;
+    if (!pte || (*pte & mask) != mask)
+        return -1;
+    uint64 old = PTE_TO_PA(*pte);
+    uint64 flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+    if (pmem_refs(old) == 1) {
+        // No other owner can fork this page while we hold its last reference.
+        *pte = PA_TO_PTE(old) | flags;
+        sfence_vma();
+        return 0;
+    }
+    void *page = pmem_alloc(false);
+    if (!page)
+        return -1;
+    memmove(page, (void *)old, PGSIZE);
+    *pte = PA_TO_PTE(page) | flags;
+    sfence_vma();
+    pmem_free(old, false);
+    return 0;
+}
+#endif
+
 static uint64 user_pa(pgtbl_t pgtbl, uint64 va, int permission)
 {
     if (va < USER_BASE || va >= TRAPFRAME)
         return 0;
     pte_t *pte = vm_getpte(pgtbl, va, false);
+#ifdef OSLAB_COW
+    // Kernel writes use the direct map and never raise a user store fault.
+    if (permission == PTE_W && pte && (*pte & PTE_COW) && uvm_break_cow(pte) < 0)
+        return 0;
+#endif
     if (pte == NULL || (*pte & (PTE_V | PTE_U | permission)) !=
                        (PTE_V | PTE_U | permission) || PTE_CHECK(*pte))
         return 0;

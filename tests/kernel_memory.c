@@ -123,10 +123,57 @@ void memory_selftest_timer_interrupt(void)
            (int)INTERVAL, (int)delta);
 }
 
+#ifdef OSLAB_COW
+static void cow_rollback_test(void)
+{
+    pgtbl_t parent = pmem_alloc(true), child = pmem_alloc(true);
+    const uint64 lo = PGSIZE, hi = 1UL << 21;
+    const int rw = PTE_U | PTE_R | PTE_W;
+    assert(parent && child && !vm_user_alloc(parent, lo, lo + PGSIZE, rw) &&
+           !vm_user_alloc(parent, hi, hi + PGSIZE, rw), "test: sparse COW parent");
+    pte_t *first = vm_getpte(parent, lo, false);
+    pte_t before = *first;
+    uint64 pa = PTE_TO_PA(before);
+    // Enough intermediate tables for lo but not hi. Roll back a real shared leaf.
+    int n = 0;
+    while (pmem_available(true) > 2)
+        held_pages[n++] = pmem_alloc(true);
+    assert(vm_fork_share(parent, child) == -1 && *first == before && !child[0] &&
+           pmem_refs(pa) == 1 && pmem_available(true) == 2, "test: COW fork rollback");
+    while (n)
+        pmem_free((uint64)held_pages[--n], true);
+    assert(!vm_fork_share(parent, child) && pmem_refs(pa) == 2 &&
+           (*first & PTE_COW) && !(*first & PTE_W), "test: COW retry");
+    // No oversized tracking array: link the temporarily held pages themselves.
+    page_node_t *head = NULL, *page;
+    while ((page = pmem_alloc(false))) {
+        page->next = head;
+        head = page;
+    }
+    uint8 byte = 42;
+    pte_t *other = vm_getpte(child, lo, false);
+    assert(uvm_copyout(child, lo, (uint64)&byte, 1) < 0 && *other == *first &&
+           pmem_refs(pa) == 2 && !*(uint8 *)pa, "test: COW OOM unchanged");
+    uvm_destroy_pgtbl(child);
+    assert(!uvm_copyout(parent, lo, (uint64)&byte, 1) && *first == before &&
+           *(uint8 *)pa == 42 && !pmem_available(false), "test: COW reuse at OOM");
+    while (head) {
+        page = head;
+        head = page->next;
+        pmem_free((uint64)page, false);
+    }
+    uvm_destroy_pgtbl(parent);
+    printf("COW_ROLLBACK_PASS table_oom=1 split_oom=1 last_owner=1\n");
+}
+#endif
+
 void memory_selftest(void)
 {
     sleeplock_init(&test_sleep_lock, "test sleeping mutex");
     uint32 initial_kernel = pmem_available(true), initial_user = pmem_available(false);
+#ifdef OSLAB_COW
+    cow_rollback_test();
+#endif
     pgtbl_t root = pmem_alloc(true);
     assert(root != NULL, "test: root");
     assert(vm_user_alloc(root, PGSIZE, 3 * PGSIZE, PTE_R | PTE_W | PTE_U) == 0,

@@ -26,6 +26,9 @@ static uint64 (*const syscalls[])(void) = {
     [SYS_print_cwd] = sys_print_cwd,
     [SYS_link] = sys_link,
     [SYS_unlink] = sys_unlink,
+#ifdef OSLAB_PLUS
+    [SYS_vmstat] = sys_vmstat,
+#endif
 #ifdef OSLAB_LEGACY_TEST
     [SYS_print_str] = sys_print_str,
     [SYS_print_int] = sys_print_int,

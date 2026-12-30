@@ -16,6 +16,22 @@ $(error Lab9 supports CPUNUM=1 or CPUNUM=2)
 endif
 # 两个平台的生成文件完全隔离。
 TARGET = target/$(PLATFORM)/lab9
+# Optional Lab9 extensions use their own objects and filesystem.
+PLUS ?= 0
+ifeq ($(PLUS),1)
+TARGET := $(TARGET)/plus
+CFLAGS += -DOSLAB_PLUS
+COW ?= 1
+ifeq ($(COW),1)
+CFLAGS += -DOSLAB_COW
+else ifeq ($(COW),0)
+TARGET := $(TARGET)/eager
+else
+$(error COW must be 0 or 1)
+endif
+else ifneq ($(PLUS),0)
+$(error PLUS must be 0 or 1)
+endif
 LEGACY_TEST ?= $(if $(filter lab6 lab6_% lab8,$(TEST)),1,0)
 ifeq ($(LEGACY_TEST),1)
 TARGET := $(TARGET)/legacy
@@ -87,6 +103,9 @@ InitcodeHeader = $(TARGET)/user/initcode.h
 USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
 ifeq ($(TEST),shell)
 USER_PROGRAMS += sh
+ifeq ($(PLUS),1)
+USER_PROGRAMS += cowtest
+endif
 endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))
 USER_PROGRAM_OBJS = $(addprefix $(TARGET)/user/,$(addsuffix .o,$(USER_PROGRAMS)))
@@ -168,7 +187,9 @@ run: build
 	$(QEMU) $(QEMUOPTS)
 
 # 交互入口单独使用 shell/ 子目录及磁盘，默认 run 仍执行原测试。
-.PHONY: shell
+.PHONY: shell showcase
+showcase:
+	$(MAKE) run TEST=shell PLUS=1 RAMDISK=1
 shell:
 	$(MAKE) run TEST=shell
 

@@ -1,0 +1,98 @@
+#include "help.h"
+#include "sys.h"
+
+#define PAGES 128
+#define CHECK(c) do { if (!(c)) { fprintf(STDERR, "COW_FAIL line %d\n", __LINE__); sys_exit(1); } } while (0)
+#define info(addr) ((int)syscall(SYS_vmstat, addr))
+
+static void writer(volatile uint8 *p, int before)
+{
+    int cost = before - info(VM_FREE_USER);
+    int shared = 0;
+    for (int i = 0; i < PAGES; ++i) {
+        CHECK(p[i * PGSIZE] == (uint8)(i + 1));
+        int state = info(p + i * PGSIZE);
+        if (state == (VM_COW | 2))
+            shared++;
+        else
+            CHECK(state == (VM_WRITE | 1));
+    }
+#ifdef OSLAB_COW
+    CHECK(shared == PAGES && cost >= 1 && cost <= 4);
+    CHECK(info(writer) == 2);
+#else
+    CHECK(shared == 0 && cost >= PAGES);
+    CHECK(info(writer) == 1);
+#endif
+    fprintf(STDOUT, "fork pages=%d shared=%d extra_user_pages=%d\n", PAGES, shared, cost);
+    int free = info(VM_FREE_USER);
+    p[0] = 201;
+    CHECK(info(p) == (VM_WRITE | 1));
+    // A kernel read crosses two page boundaries, without a user store.
+    int fd = sys_open("/ABCD.txt", OPEN_READ);
+    CHECK(fd >= 0 && sys_read(fd, PGSIZE+2, (void *)(p + 2*PGSIZE - 1)) == PGSIZE+2);
+    for (int i = 0; i < PGSIZE+2; ++i)
+        CHECK(p[2*PGSIZE - 1 + i] == 'A' + i%26);
+    CHECK(!sys_close(fd));
+    for (int i = 0; i < 4; i++)
+        CHECK(info(p + i*PGSIZE) == (VM_WRITE | 1));
+    int delta = free - info(VM_FREE_USER);
+    CHECK(delta == (shared ? 4 : 0));
+    fprintf(STDOUT, "store=1 read_pages=3 copies=%d\n", delta);
+
+    int pid = sys_fork();
+    CHECK(pid >= 0);
+    if (!pid) {
+#ifdef OSLAB_COW
+        CHECK(info(p) == (VM_COW | 2) && info(p + 5*PGSIZE) == (VM_COW | 3));
+#endif
+        p[0] = 107;
+        p[5*PGSIZE] = 108;
+        CHECK(!sys_munmap((uint64)p + 6*PGSIZE, PGSIZE));
+        sys_exit(78);
+    }
+    // wait writes into a page still shared with our own parent.
+    uint32 *status = (uint32 *)(p + 7*PGSIZE);
+    CHECK((int)sys_wait(status) == pid && *status == 78);
+    CHECK(p[0] == 201 && p[5*PGSIZE] == 6 && p[6*PGSIZE] == 7);
+    sys_exit(42);
+}
+
+void main(int argc, char **argv)
+{
+    int start = info(VM_FREE_USER);
+    volatile uint8 *p = (uint8 *)sys_mmap(0, PAGES * PGSIZE);
+    CHECK(p && info(2) == -1 && info(VA_MAX) == -1);
+    // File buffers are lazy and remain cached. Charge the two file blocks
+    // before the baseline so the assertion measures fork and wait alone.
+    int fd = sys_open("/ABCD.txt", OPEN_READ);
+    CHECK(fd >= 0 && sys_read(fd, PGSIZE+2, (void *)p) == PGSIZE+2);
+    CHECK(!sys_close(fd));
+    for (int i = 0; i < PAGES; ++i)
+        p[i * PGSIZE] = i + 1;
+    int k = info(VM_FREE_KERNEL), u = info(VM_FREE_USER);
+    CHECK(u == start - PAGES);
+    int pid = sys_fork();
+    CHECK(pid >= 0);
+    if (!pid)
+        writer(p, u);
+    uint32 status;
+    CHECK((int)sys_wait(&status) == pid && status == 42);
+    fprintf(STDOUT, "wait balance kernel=%d user=%d\n", k-info(VM_FREE_KERNEL), u-info(VM_FREE_USER));
+    CHECK(info(VM_FREE_KERNEL) == k && info(VM_FREE_USER) == u);
+    for (int i = 0; i < PAGES; ++i)
+        CHECK(p[i * PGSIZE] == i + 1 && (info(p + i*PGSIZE) & VM_REFS) == 1);
+#ifdef OSLAB_COW
+    CHECK(info(p) == (VM_COW | 1));
+#endif
+    p[0] = 23;
+    CHECK(info(p) == (VM_WRITE | 1) && info(VM_FREE_USER) == u);
+    CHECK(!sys_munmap((uint64)p, PAGES * PGSIZE));
+    CHECK(info(p) == -1 && info(VM_FREE_USER) == start);
+#ifdef OSLAB_COW
+    fprintf(STDOUT, "COW_PASS nested=3 independent=1 last_owner=1 pages_restored=%d\n", PAGES);
+#else
+    fprintf(STDOUT, "EAGER_PASS nested=3 independent=1 pages_restored=%d\n", PAGES);
+#endif
+    sys_exit(0);
+}

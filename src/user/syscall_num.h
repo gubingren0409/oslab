@@ -21,6 +21,15 @@
 #define SYS_link 21             // 建立硬链接
 #define SYS_unlink 22           // 解除硬链接
 
+#ifdef OSLAB_PLUS
+#define SYS_vmstat 23
+#define VM_FREE_USER 0
+#define VM_FREE_KERNEL 1
+#define VM_REFS 0xff
+#define VM_COW 0x100
+#define VM_WRITE 0x200
+#endif
+
 #ifdef OSLAB_LEGACY_TEST
 #define SYS_print_str 61
 #define SYS_print_int 62

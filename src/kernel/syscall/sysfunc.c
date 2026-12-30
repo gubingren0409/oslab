@@ -36,6 +36,30 @@ uint64 sys_munmap(void)
 }
 
 
+#ifdef OSLAB_PLUS
+// Scalar result: inspecting a page must not itself write to a COW buffer.
+// Never expose a physical address or any other process's mappings.
+uint64 sys_vmstat(void)
+{
+    uint64 va = arg_raw(0);
+    if (va == VM_FREE_USER || va == VM_FREE_KERNEL)
+        return pmem_available(va == VM_FREE_KERNEL);
+    if (va < USER_BASE || va >= TRAPFRAME)
+        return -1;
+    pte_t *pte = vm_getpte(myproc()->pgtbl, va, false);
+    if (!pte || PTE_CHECK(*pte) || (*pte & (PTE_V | PTE_U)) != (PTE_V | PTE_U))
+        return -1;
+    unsigned flags = (*pte & PTE_W) ? VM_WRITE : 0;
+#ifdef OSLAB_COW
+    if (*pte & PTE_COW)
+        flags |= VM_COW;
+    return flags | pmem_refs(PTE_TO_PA(*pte));
+#else
+    return flags | 1;
+#endif
+}
+#endif
+
 uint64 sys_print_str(void)
 {
     char buf[STR_MAXLEN];
