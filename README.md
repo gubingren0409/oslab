@@ -1,123 +1,49 @@
-# Lab0 实验报告：环境搭建与 xv6 验证
+# 华东师范大学操作系统实验 · RISC-V 教学内核
 
-- 学生：谷秉仁
-- 实验分支：`master`
-- 学期：华东师范大学 2026 秋季学期
-- 完成状态：环境配置、xv6 启动与 GDB 调试均已验证
+谷秉仁　|　2026 秋　|　Lab0–Lab9
 
-## 1. 实验目标
+项目从两个 hart 分别进入 S 态开始，逐步实现分页、中断、用户进程、抢占调度和磁盘文件系统。最终版本可以从文件系统加载用户 ELF，用 fork、exec 和 wait 执行课程程序。交互式 Shell 独立启动，便于观察文件、目录、硬链接和子进程。
 
-1. 在 VMware 中建立与课程一致的 Ubuntu 22.04 开发环境。
-2. 配置 RISC-V 交叉编译器、binutils、QEMU、GDB、Git 和 Make。
-3. 编译并运行 xv6-riscv-2020 `util` 分支，进入 xv6 shell。
-4. 用 GDB 连接 QEMU 并命中内核 `main`。
-5. 验证 Windows 宿主机与 Ubuntu 虚拟机之间的代码双向同步。
+`master` 与 `main` 都提供本索引、[Lab0 报告](docs/lab0-report.md)和复核脚本。各阶段的源码、设计和实验报告在对应的 `lab-N` 分支。课程任务仓库见 [ECNU OSLab 2026](https://gitee.com/christinaaa/ecnu-oslab-2026-task)。
 
-## 2. 实验环境
+## 在原 Ubuntu 虚拟机复核
 
-| 项目 | 实际配置 |
-| --- | --- |
-| 虚拟化 | VMware Workstation Pro 17 |
-| 操作系统 | Ubuntu 22.04.5 LTS |
-| 虚拟机资源 | 4 vCPU、4 GiB 内存、64 GiB 虚拟磁盘、NAT |
-| RISC-V GCC | 11.4.0 |
-| binutils | 2.38 |
-| QEMU | 5.1.0，按课程要求使用源码编译版本 |
-| GDB multiarch | 12.1 |
-| Make | 4.3 |
-| xv6 | `xv6-labs-2020`，`util@40db4f0` |
+从包含全部分支的 Git 克隆中执行下列命令。离线版可以直接进入 `branches/master` 执行，保持其与 `lab-1` 到 `lab-9` 同级。
 
-## 3. 开发目录与同步方式
-
-后续内核项目使用 VMware Shared Folders 共享同一份源码：
-
-```text
-Windows: E:\oslab\oslab
-Ubuntu:  /home/oslab/lab/oslab
-实际挂载: /mnt/hgfs/oslab-host/oslab
+```sh
+python3 verify.py --boot-only
+python3 verify.py 9
+python3 verify.py
 ```
 
-Windows 侧用于编辑代码，交叉编译、QEMU 和 GDB 始终在 Ubuntu 中执行。从任意一侧
-修改共享目录后，另一侧能立即看到变化，因此无需手工拷贝源码。
+三条命令相互独立。第一条做全阶段启动和 GDB 检查，第二条只查 Lab9，第三条跑全部课程回归。每次默认生成新的结果目录。可加 `--out 路径` 指向尚不存在的目录。输出 `results.json`、各阶段源码校验表、构建记录、串口日志和 GDB 断点记录。原分支和已有镜像不用切换或清理。
 
-xv6 验收仓库位于：
+使用 VMware Ubuntu 22.04.5、GNU Make 4.3、GCC 11.4、Binutils 2.38、QEMU 5.1.0、gdb-multiarch 12.1、Python 3.10、Git、tar、xxd 和主机 gcc。工具链前缀为 `riscv64-linux-gnu-`。请使用本地 ext4 路径。Lab7 起使用稀疏镜像，逻辑大小与实际硬盘占用不同。不要用 `python3 -O` 关闭断言。
 
-```text
-/home/oslab/lab/xv6-labs-2020
-```
+## 按阶段查看
 
-## 4. 验证过程与实际结果
+| 分支与报告 | 核心内容 | 复核重点 |
+| --- | --- | --- |
+| [lab-1](https://gitee.com/gubingren0409/oslab/tree/lab-1) | M 态启动、串口、锁 | 双核累加 200 万次、并行输出、可选 DTB 读取 |
+| [lab-2](https://gitee.com/gubingren0409/oslab/tree/lab-2) | 双页池和 Sv39 | 1,024 页回收、跨页、权限和可选伙伴分配器 |
+| [lab-3](https://gitee.com/gubingren0409/oslab/tree/lab-3) | Trap、PLIC、SBI TIME | 串口编辑、两种时钟间隔、内核异常 |
+| [lab-4](https://gitee.com/gubingren0409/oslab/tree/lab-4) | 首个用户进程 | 两次 ecall、非法用户访问、页表分配回滚 |
+| [lab-5](https://gitee.com/gubingren0409/oslab/tree/lab-5) | 用户复制、栈、堆和 mmap | 双核内存自测、计时、UART、VF2 历史日志 |
+| [lab-6](https://gitee.com/gubingren0409/oslab/tree/lab-6) | 抢占、睡眠与进程回收 | 单双核父子进程、槽位、睡眠锁与首进程退出 |
+| [lab-7](https://gitee.com/gubingren0409/oslab/tree/lab-7) | VirtIO、块缓存、位图 | 五次位图和六次链表快照、边界及并发中断 |
+| [lab-8](https://gitee.com/gubingren0409/oslab/tree/lab-8) | inode、分级索引和目录树 | 全量读回 174,940,000 字节、空间不足及目录回收 |
+| [lab-9](https://gitee.com/gubingren0409/oslab/tree/lab-9) | 设备、文件、ELF 和 Shell | 默认四个测试、交错关闭、切换核数重启和镜像审计 |
 
-### 4.1 编译与启动 xv6
+[统一入口](verify.py)按提交导出分支，临时注入的负例只存在于测试副本。Lab1 课后对照不编入正式内核。Lab2、Lab3 的预期 panic 在专门的负例中核对原因，普通启动出现 panic 会失败。Lab4 起可查阅各分支的 `spec/design.yaml` 和 `spec/modules/`。
 
-```bash
-cd /home/oslab/lab/xv6-labs-2020
-git switch util
-make clean
-make -j4
-make qemu
-```
+## Lab9 现场演示
 
-编译成功后进入 xv6 shell，执行：
+在单独的 `lab-9` 检出目录中运行 `make -j4 run`，先输入 `hello`，随后按提示分别输入 `Hello`、`Guess who I am`、`How many free memory left` 和 `Good job`。应看到四个 `COURSE_TEST_*_PASS` 和最终 `LAB9_PASS`。
 
-```text
-$ echo LAB0_OK
-LAB0_OK
-```
+若希望每次都从干净镜像开始，可改用 `make -j4 run RAMDISK=1`。执行 `make -j4 shell RAMDISK=1` 则进入用户态 Shell。完整演示见该分支的 `docs/demo.md`。离开 QEMU 依次按 `Ctrl+A`、`X`。
 
-上述输出说明 RISC-V 交叉编译、xv6 内核、QEMU CPU 模拟与用户态命令执行路径
-均已正常工作。退出 QEMU 时先按 `Ctrl+A`，松开后按 `X`。
+## 开发板与证据范围
 
-### 4.2 GDB 远程调试
+Lab5 要求在 VisionFive 2 上执行相应任务。Lab5、Lab6 分支分别保存 4 份和 9 份历史串口原文，可用完整 Git 克隆执行 `python3 checks/history.py --out vf2-rebuilt.json`，逐一比对原始提交重建的 6 个二进制与记录中的 SHA-256、CRC32。
 
-终端 A：
-
-```bash
-cd /home/oslab/lab/xv6-labs-2020
-make qemu-gdb
-```
-
-终端 B：
-
-```bash
-cd /home/oslab/lab/xv6-labs-2020
-gdb-multiarch -q -x .gdbinit
-(gdb) break main
-(gdb) continue
-```
-
-GDB 能成功连接 QEMU，并在 `kernel/main.c` 的 `main` 命中断点。这说明 ELF 符号、
-QEMU GDB stub 和多架构 GDB 能够配合工作。
-
-### 4.3 完成情况
-
-| 检查项 | 结果 |
-| --- | --- |
-| VMware 与 Ubuntu 22.04.5 | 通过 |
-| RISC-V GCC/binutils、GDB、Git、Make | 通过 |
-| QEMU 5.1.0 源码编译 | 通过 |
-| xv6 `util` 分支编译 | 通过 |
-| xv6 QEMU 启动与 shell 命令 | 通过 |
-| QEMU GDB 远程调试 | 通过 |
-| Windows/Ubuntu 共享目录双向同步 | 通过 |
-| 个人 Gitee 仓库及 Git 远端 | 已建立 |
-
-## 5. 理解与后续实验的关系
-
-Lab0 的核心不是修改 xv6 内核，而是建立一条可重复的“编辑—交叉编译—模拟运行—调试”
-工作流。VMware 共享文件夹解决了宿主机编辑和虚拟机构建之间的同步问题，但它只是
-文件映射；真正的 Linux/RISC-V 构建和运行仍由 VMware 中的 Ubuntu 完成。
-
-这一环境后续直接用于 Lab1 的裸机启动、UART 与自旋锁，以及 Lab2 的 OpenSBI、物理内存
-和 Sv39 页表实验。
-
-## 6. 结论
-
-Lab0 所需的开发环境、xv6 编译运行、GDB 调试和主客机代码共享均已完成验证，
-可以作为后续所有 Lab 的稳定基础。补充记录见 [`docs/lab0.md`](docs/lab0.md)。
-
-## 7. Git 约定
-
-- `master` 保存 Lab0 稳定检查点，后续每个 Lab 从前一实验分支继承。
-- 个人成果只推送到 `origin`，课程发布远端 `course` 保持只读。
-- 不提交生成文件、虚拟机镜像或本机密钥。
+当前构建的 VF2 文件完成静态检查后保存在结果目录内。`results.json` 的 PASS 只涵盖本次选择的构建、仿真和离线检查。它不代表新内核已在开发板启动。实板连接、只在内存中加载及判定方法见[开发板指南](docs/board.md)。Lab7–9 未验证真实 SDIO 分区读写，Lab9 的内存盘不会保存更改。
