@@ -1,4 +1,7 @@
 #include "mod.h"
+#ifdef LAB2_BUDDY
+#include "buddy.h"
+#endif
 
 // 内核空间和用户空间的可分配物理页分开描述
 static alloc_region_t kern_region, user_region;
@@ -28,6 +31,11 @@ void pmem_init(void)
     uint64 alloc_end = (uint64)ALLOC_END;
     uint64 kern_end = alloc_begin + KERN_PAGES * PGSIZE;
 
+#ifdef LAB2_BUDDY
+    // Only this build assigns the last aligned 2 MiB to the buddy allocator.
+    alloc_end -= BUDDY_SIZE;
+    buddy_init(alloc_end);
+#endif
     assert(alloc_begin % PGSIZE == 0, "pmem_init: unaligned begin");
     assert(alloc_end % PGSIZE == 0, "pmem_init: unaligned end");
     assert(kern_end >= alloc_begin && kern_end <= alloc_end,

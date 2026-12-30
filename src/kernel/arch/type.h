@@ -31,7 +31,9 @@ typedef enum
 
 /* OS 全局变量 */
 
+#ifndef NCPU
 #define NCPU 2 // 最大CPU数量
+#endif
 
 /* SBI Hart State Management extension */
 #define SBI_SUCCESS 0

@@ -62,9 +62,14 @@ void vm_mappages(pgtbl_t pgtbl, uint64 va, uint64 pa, uint64 len, int perm)
     assert((perm & (PTE_R | PTE_W | PTE_X)) != 0,
            "vm_mappages: leaf has no permission");
 
+    // Lab2 的结构实验在未启用的表上打印 W-only 原始位。
+    // 本阶段唯一写入 satp 的表是 kernel_pgtbl，禁止向它写入该保留编码。
+    assert(pgtbl != kernel_pgtbl || !(perm & PTE_W) || (perm & PTE_R),
+           "vm_mappages: write requires read");
     uint64 last = va + ((len - 1) / PGSIZE) * PGSIZE;
     uint64 span = last - va;
-    assert(pa <= ~(uint64)0 - span, "vm_mappages: pa range overflow");
+    assert(pa < (1ul << 56) && span < (1ul << 56) - pa,
+           "vm_mappages: pa out of Sv39 range");
 
     for (;;)
     {

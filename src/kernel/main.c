@@ -1,6 +1,9 @@
 #include "arch/mod.h"
 #include "lib/mod.h"
 #include "mem/mod.h"
+#ifdef LAB2_BUDDY
+#include "mem/buddy.h"
+#endif
 
 // _entry在kernel.ld中定义，后续hart从该地址启动。
 extern void _entry(void);
@@ -47,6 +50,9 @@ void main(void)
         printf("cpu %d is booting with OpenSBI!\n", (int)hartid);
     }
 
+#ifdef LAB2_BUDDY
+    buddy_test();
+#endif
     while (1)
         asm volatile("wfi");
 }
