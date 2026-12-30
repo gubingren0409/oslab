@@ -88,8 +88,10 @@ int proc_exec(char *path,char **argv)
     p->heap_top=p->heap_base=MAX(PGROUNDUP(high),USER_HEAP_BASE);
     char *base=path;
     for (char *s=path;*s;s++) if (*s=='/') base=s+1;
+    spinlock_acquire(&p->lk);
     memset(p->name,0,sizeof(p->name));
     memmove(p->name,base,MIN(strlen(base),sizeof(p->name)-1));
+    spinlock_release(&p->lk);
     uvm_destroy_pgtbl(oldpt); pmem_free((uint64)oldtf,false);
     while (oldmap) { mmap_region_t *next=oldmap->next; mmap_region_free(oldmap); oldmap=next; }
     asm volatile("fence.i" ::: "memory");

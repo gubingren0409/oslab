@@ -77,7 +77,7 @@ void trap_user_handler(void)
         if (cause == 5)
         {
             timer_interrupt_handler();
-            proc_yield();
+            proc_tick();
         }
         else if (cause == 9)
             external_interrupt_handler();

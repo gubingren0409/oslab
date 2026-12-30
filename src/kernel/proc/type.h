@@ -1,6 +1,9 @@
 #pragma once
 #include "../arch/type.h"
 #include "../lock/type.h"
+#ifdef OSLAB_PLUS
+#include "procinfo.h"
+#endif
 #define N_PROC 32
 #define N_OPEN_FILE_PER_PROC 10
 
@@ -86,6 +89,13 @@ typedef struct proc
     char name[16];
     spinlock_t lk;
     enum proc_state state;
+#ifdef OSLAB_PLUS
+    struct sched_info sched;
+#endif
+#ifdef OSLAB_MLFQ
+    struct proc *ready_next;
+    uint64 ready_at;
+#endif
     struct proc *parent;
     int exit_code;
     void *sleep_space;

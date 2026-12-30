@@ -16,6 +16,9 @@ void proc_init(void)
     spinlock_init(&pid_lk, "pid");
     spinlock_init(&wait_lk, "wait");
     global_pid = 1;
+#ifdef OSLAB_MLFQ
+    mlfq_init();
+#endif
     for (int i = 0; i < N_PROC; i++)
     {
         spinlock_init(&proc_list[i].lk, "process");
@@ -102,6 +105,9 @@ proc_t *proc_alloc(void)
             continue;
         }
         p->state = EMBRYO;
+#ifdef OSLAB_PLUS
+        p->sched = (struct sched_info){ .remaining = 1 };
+#endif
         spinlock_acquire(&pid_lk);
         if (global_pid == 0x7fffffff)
         {
@@ -129,6 +135,22 @@ proc_t *proc_alloc(void)
     return NULL;
 }
 
+static void make_ready(proc_t *p)
+{
+#ifdef OSLAB_MLFQ
+    // Only a real blocking sleep earns a promotion. A yield keeps its budget.
+    if (p->state == SLEEPING && p->sched.level) {
+        p->sched.level--;
+        p->sched.remaining = 1u << p->sched.level;
+        p->sched.promotions++;
+    }
+#endif
+    p->state = RUNNABLE;
+#ifdef OSLAB_MLFQ
+    mlfq_enqueue(p);
+#endif
+}
+
 void proc_make_first(void)
 {
     assert(mycpuid() == boot_hartid && proczero == NULL, "proc_make_first: duplicate");
@@ -153,7 +175,7 @@ void proc_make_first(void)
     p->tf->sp = USER_STACK_TOP;
     memmove(p->name, "proczero", 9);
     proczero = p;
-    p->state = RUNNABLE;
+    make_ready(p);
     spinlock_release(&p->lk);
 }
 
@@ -198,7 +220,7 @@ int proc_fork(void)
     spinlock_acquire(&wait_lk);
     spinlock_acquire(&child->lk);
     child->parent = parent;
-    child->state = RUNNABLE;
+    make_ready(child);
     spinlock_release(&child->lk);
     spinlock_release(&wait_lk);
     return pid;
@@ -221,15 +243,41 @@ void proc_sched(void)
     mycpu()->intena = enabled;
 }
 
-void proc_yield(void)
+static void reschedule(bool tick)
 {
     proc_t *p = myproc();
     if (p == NULL)
         return;
     spinlock_acquire(&p->lk);
-    p->state = RUNNABLE;
+#ifdef OSLAB_PLUS
+    if (tick) {
+        p->sched.ticks++;
+        p->sched.charged[p->sched.level]++;
+#ifdef OSLAB_MLFQ
+        if (!mlfq_expired(p)) {
+            spinlock_release(&p->lk);
+            return;
+        }
+#endif
+    }
+#endif
+    make_ready(p);
     proc_sched();
     spinlock_release(&p->lk);
+}
+
+void proc_tick(void)  { reschedule(true); }
+void proc_yield(void) { reschedule(false); }
+
+static void dispatch(cpu_t *c, proc_t *p)
+{
+#ifdef OSLAB_PLUS
+    p->sched.dispatches++;
+#endif
+    p->state = RUNNING;
+    c->proc = p;
+    swtch(&c->ctx, &p->ctx);
+    c->proc = NULL;
 }
 
 void proc_scheduler(void)
@@ -243,6 +291,14 @@ void proc_scheduler(void)
         // WFI wakes for locally enabled pending interrupts even with SIE=0;
         // the next loop enables delivery. This closes scan -> WFI lost wakeups.
         intr_off();
+#ifdef OSLAB_MLFQ
+        proc_t *p = mlfq_pick();
+        if (p) {
+            dispatch(c, p);
+            spinlock_release(&p->lk);
+            continue;
+        }
+#else
         bool found = false;
         for (int i = 0; i < N_PROC; i++)
         {
@@ -251,17 +307,40 @@ void proc_scheduler(void)
             if (p->state == RUNNABLE)
             {
                 found = true;
-                p->state = RUNNING;
-                c->proc = p;
-                swtch(&c->ctx, &p->ctx);
-                c->proc = NULL;
+                dispatch(c, p);
             }
             spinlock_release(&p->lk);
         }
-        if (!found)
-            asm volatile("wfi");
+        if (found)
+            continue;
+#endif
+        asm volatile("wfi");
     }
 }
+
+#ifdef OSLAB_PLUS
+// A snapshot covers one process, never the entire table. Do not hold a
+// process lock while copying a result into a possibly COW user page.
+int proc_snapshot(int index, uint64 addr)
+{
+    proc_t *self = myproc();
+    for (int i = index; i < N_PROC; ++i) {
+        proc_t *p = i == -1 ? self : &proc_list[i];
+        spinlock_acquire(&p->lk);
+        if (p->state == UNUSED || p->state == EMBRYO) {
+            spinlock_release(&p->lk);
+            continue;
+        }
+        struct proc_info out = { .pid = p->pid, .state = p->state, .sched = p->sched };
+        memmove(out.name, p->name, sizeof(out.name));
+        spinlock_release(&p->lk);
+        if (uvm_copyout(self->pgtbl, addr, (uint64)&out, sizeof(out)) < 0)
+            return -1;
+        return i == -1 ? 1 : i + 1;
+    }
+    return 0;
+}
+#endif
 
 void proc_sleep(void *channel, spinlock_t *lock)
 {
@@ -287,7 +366,7 @@ void proc_wakeup(void *channel)
             continue;
         spinlock_acquire(&p->lk);
         if (p->state == SLEEPING && p->sleep_space == channel)
-            p->state = RUNNABLE;
+            make_ready(p);
         spinlock_release(&p->lk);
     }
 }
@@ -298,7 +377,7 @@ static void proc_try_wakeup(proc_t *p)
         return;
     spinlock_acquire(&p->lk);
     if (p->state == SLEEPING && p->sleep_space == p)
-        p->state = RUNNABLE;
+        make_ready(p);
     spinlock_release(&p->lk);
 }
 

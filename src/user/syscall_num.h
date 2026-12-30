@@ -23,6 +23,7 @@
 
 #ifdef OSLAB_PLUS
 #define SYS_vmstat 23
+#define SYS_ps 24
 #define VM_FREE_USER 0
 #define VM_FREE_KERNEL 1
 #define VM_REFS 0xff

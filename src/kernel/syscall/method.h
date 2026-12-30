@@ -41,4 +41,5 @@ uint64 sys_link(void);
 uint64 sys_unlink(void);
 #ifdef OSLAB_PLUS
 uint64 sys_vmstat(void);
+uint64 sys_ps(void);
 #endif

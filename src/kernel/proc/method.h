@@ -10,6 +10,16 @@ void proc_free(proc_t *p);
 void proc_return(void) __attribute__((noreturn));
 int proc_fork(void);
 void proc_yield(void);
+void proc_tick(void);
+#ifdef OSLAB_PLUS
+int proc_snapshot(int index, uint64 addr);
+#endif
+#ifdef OSLAB_MLFQ
+void mlfq_init(void);
+void mlfq_enqueue(proc_t *p);
+proc_t *mlfq_pick(void);
+bool mlfq_expired(proc_t *p);
+#endif
 void proc_sched(void);
 void proc_scheduler(void) __attribute__((noreturn));
 void proc_sleep(void *channel, spinlock_t *lock);

@@ -37,6 +37,14 @@ uint64 sys_munmap(void)
 
 
 #ifdef OSLAB_PLUS
+uint64 sys_ps(void)
+{
+    uint64 cursor = arg_raw(0);
+    if (cursor > N_PROC && cursor != (uint64)-1)
+        return -1;
+    return proc_snapshot((int)cursor, arg_raw(1));
+}
+
 // Scalar result: inspecting a page must not itself write to a COW buffer.
 // Never expose a physical address or any other process's mappings.
 uint64 sys_vmstat(void)

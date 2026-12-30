@@ -29,6 +29,14 @@ TARGET := $(TARGET)/eager
 else
 $(error COW must be 0 or 1)
 endif
+MLFQ ?= 1
+ifeq ($(MLFQ),1)
+CFLAGS += -DOSLAB_MLFQ
+else ifeq ($(MLFQ),0)
+TARGET := $(TARGET)/rr
+else
+$(error MLFQ must be 0 or 1)
+endif
 else ifneq ($(PLUS),0)
 $(error PLUS must be 0 or 1)
 endif
@@ -104,7 +112,7 @@ USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
 ifeq ($(TEST),shell)
 USER_PROGRAMS += sh
 ifeq ($(PLUS),1)
-USER_PROGRAMS += cowtest
+USER_PROGRAMS += cowtest ps schedtest
 endif
 endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))

@@ -100,7 +100,7 @@ void trap_kernel_handler()
         case 5:
             timer_interrupt_handler();
             if (myproc() != NULL && mycpu()->noff == 0)
-                proc_yield();
+                proc_tick();
             break;
 
         case 9:
