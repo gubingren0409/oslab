@@ -1,0 +1,30 @@
+{
+  "branch": "lab-5",
+  "source": "ad8c899c12e63bc0e45803517789f6774e216051",
+  "date": "2026-12-30",
+  "log": "lab5.txt",
+  "result": {
+    "binary": "lab5-selftest.bin",
+    "bytes": 31328,
+    "sha256": "f20df3c8df802791282e01a32a897043283335644e5eb4f82fbced2fe58c7cae",
+    "crc32": "ea96192e",
+    "observation": {
+      "boot_hart": 1,
+      "active_harts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "timer_delta": 8023329,
+      "timer_ticks": 20,
+      "timer_interval": 400000,
+      "uart_irq": 32,
+      "uart_hart": 4
+    },
+    "log_sha256": "a7d8b32e507f92ea448dd9117e51a0e700342798c6896f1c9d896fea720e26b1"
+  },
+  "raw_bytes": 6276,
+  "private_raw_sha256": "742e166eb2d5a1e16918d26657c648e0625a0ec49dd1fec7ef2bb3ddbcd586e4",
+  "included_offset": 4636
+}

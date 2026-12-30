@@ -3,7 +3,7 @@
 - 学生：谷秉仁
 - 实验分支：`lab-5`
 - 课程框架：`course/lab5@4a0f4b72`
-- 完成状态  QEMU 已复核，VF2 镜像已构建。实板记录对应下文注明的历史版本。
+- 完成状态  QEMU 回归和 VisionFive 2 四核主自测均已通过。
 
 ## 验收入口
 
@@ -11,9 +11,17 @@
 
 在本分支执行 `make check`，会构建双核自测内核，核对 hello、用户复制、动态内存与 mmap。用户程序打印 `LAB5_PASS` 后，测试还会等待两个 hart 各自的时钟事件、20 个共享 tick，并向串口输入 `A` 检查 IRQ10。编译实板自测使用 `make -j4 build PLATFORM=vf2 TEST=lab5 SELFTEST=1`。
 
-### 实板记录的版本
+## VisionFive 2 实测（2026 年 12 月 30 日）
 
-[直接启动](docs/validation/serial/lab5-direct.txt)和 HSM 选择 [hart 2](docs/validation/serial/lab5-hart2.txt)、[hart 3](docs/validation/serial/lab5-hart3.txt)、[hart 4](docs/validation/serial/lab5-hart4.txt)共 4 份串口原文来自 `0180c8ef`。在原虚拟机复编该版本后，镜像 SHA-256 与[存档](docs/validation/vf2-results.json)一致。此后的复位处理和测试程序有修改。当前副本已做 QEMU 回归与 VF2 镜像检查，最新二进制尚未重新上板。
+我在 VisionFive 2 v1.3B 上用 U-Boot 将 `lab5-selftest.bin` 加载到内存。接收 31,328 字节，板端 CRC32 为 `ea96192e`。从 `ad8c899c12e6` 对应的源码重新构建，字节数和 SHA-256 均与上板文件一致。[串口原文节选](docs/vf2/lab5.txt)从 `loady` 开始，保留接收、CRC、启动和检查输出。[镜像与日志摘要](docs/vf2/result.json)提供完整校验值。
+
+内核由 hart 1 启动，hart 1–4 全部进入 S 态。`MEMORY_SELFTEST_PASS`、`MMAP_CONCURRENCY_PASS harts=4`、`LAB5_COPY_STRING_OK` 和 `LAB5_PASS` 均出现。四个 hart 都收到时钟中断，20 个 tick 的计时差为 8,023,329。向串口输入 `A` 后，hart 4 响应中断 32。
+
+此前四轮启动核选择实验采用旧镜像。本次直接启动只验了 hart 1 作为启动核的情况，未重复执行软件复位专项测试。
+
+### 早期版本的实板记录
+
+[直接启动](docs/validation/serial/lab5-direct.txt)和 HSM 选择 [hart 2](docs/validation/serial/lab5-hart2.txt)、[hart 3](docs/validation/serial/lab5-hart3.txt)、[hart 4](docs/validation/serial/lab5-hart4.txt)共 4 份串口原文来自 `0180c8ef`。在原虚拟机复编该版本后，镜像 SHA-256 与[存档](docs/validation/vf2-results.json)一致。此后的复位处理和测试程序有修改。此次上板使用上节单独记录的自测镜像。
 
 [课程任务原文](https://gitee.com/christinaaa/ecnu-oslab-2026-task/blob/lab5/README.md) · [本阶段设计约定](spec/design.yaml)。
 
@@ -93,6 +101,8 @@ QEMU 双核输出 MEMORY_SELFTEST_PASS、MMAP_CONCURRENCY_PASS harts=2、LAB5_PA
 默认 QEMU/VF2 镜像及切换平台后的增量构建均成功，VF2 ELF 入口、Image 头、BSS、
 各核栈和分配池边界通过自动检查。
 
+### 早期版本的四轮启动核实验
+
 VF2 使用串口传输镜像并核对 SHA-256；U-Boot 每次加载后检查字节数和 CRC32，
 随后执行 booti 0x40200000 - 0x4a000000。实际启动 hart=1，计算 hart 1～4 各启动一次。
 实板输出 MEMORY_SELFTEST_PASS、MMAP_CONCURRENCY_PASS harts=4、LAB5_PASS，
@@ -112,7 +122,7 @@ VF2 使用串口传输镜像并核对 SHA-256；U-Boot 每次加载后检查字�
 已加入 VF2 专用的 I²C5/PMIC 恢复路径，正常运行和 panic 循环均接受串口 Ctrl+R。
 Lab5 正式与 SELFTEST 镜像已重新构建，原 VMware 环境双核 QEMU SELFTEST 通过。
 相同重启实现已在 Lab6 正式和 SELFTEST 镜像验证返回 U-Boot；Lab5 修复镜像的
-连续实板验证尚待进行。SDIO BootROM 偶发读卡失败仍需处理，SPI 同版本固件更新
+连续软件重启专项尚待验证。SDIO BootROM 偶发读卡失败仍需处理，SPI 同版本固件更新
 已完成只读备份与预检，尚未写入。
 机制、命令和当前证据见 [软件重启说明](docs/vf2-software-reboot.md)及
 [结构化记录](docs/validation/vf2-reboot-results.json)。

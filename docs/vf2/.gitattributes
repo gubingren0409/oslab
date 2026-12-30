@@ -1,0 +1,2 @@
+# Keep byte-exact serial captures for SHA-256 verification.
+*.txt -text
