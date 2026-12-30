@@ -7,7 +7,7 @@ state:
   interrupt_depth: 按 hart 索引的关闭监督者中断嵌套深度。
   interrupt_was_enabled: 每个 hart 最外层 push_off 前的 SSTATUS.SIE。
   spinlock_t.locked: 原子锁字；0 为空闲，1 为持有或获取中的状态。
-  spinlock_t.owner: 持有锁的 hart ID；未持有时为 ~0UL。
+  spinlock_t.cpuid: 持有锁的 hart ID；未持有时为 -1。
   spinlock_t.name: 由调用者保留存储的诊断名称。
 rules:
   - 每个hart的tp在内核中保存OpenSBI通过a0交付的稳定hart ID，范围为0..NCPU-1；当前NCPU为2。
@@ -34,7 +34,7 @@ functions:
     pre:
       - lk 是可写且未被并发访问或持有的锁；name 存储至少与锁同寿命。
     effects:
-      - 设置 name，locked 为 0，owner 为 ~0UL。
+      - 设置 name，locked 为 0，owner 为 -1。
     post:
       - lk 可被获取。
   "bool spinlock_holding(spinlock_t *lk);":

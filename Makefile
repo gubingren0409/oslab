@@ -21,7 +21,8 @@ NakedKernel = $(TARGET)/kernel/kernel-qemu.bin
 # 用户程序以及由它生成的内嵌头文件
 ELFUser = $(TARGET)/user/initcode.elf
 NakedUser = $(TARGET)/user/initcode.bin
-InitcodeHeader = $(UserPath)/initcode.h
+InitcodeHeader = $(TARGET)/user/initcode.h
+CFLAGS += -I$(TARGET)/user
 
 # 收集内核源代码文件（.c和.S汇编文件）
 KernelSourceFile = $(wildcard $(KernelPath)/*.c) $(wildcard $(KernelPath)/*.S)
@@ -55,6 +56,7 @@ QEMUGDB = $(shell if $(QEMU) -help | grep -q '^-gdb'; \
 	sed "s/:1234/:$(GDBPORT)/" < $^ > $@
 
 # 运行目标：先构建再启动QEMU
+.PHONY: build run debug
 run: build
 	$(QEMU) $(QEMUOPTS)
 
@@ -111,4 +113,7 @@ $(ELFKernel): $(KernelOBJ) $(KERNEL_LD) | $(TARGET)
 .PHONY: clean
 clean:
 	rm -rf target
-	rm -f $(InitcodeHeader)
+
+.PHONY: print-target
+print-target:
+	@echo $(TARGET)

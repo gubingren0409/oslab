@@ -1,7 +1,7 @@
 #include "mod.h"
 
 // 这个文件通过make build生成, 是proczero对应的ELF文件
-#include "../../user/initcode.h"
+#include "initcode.h"
 #define initcode initcode_bin
 #define initcode_len initcode_bin_len
 

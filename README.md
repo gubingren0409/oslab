@@ -5,6 +5,16 @@
 - 课程框架：`course/lab4@11fd5f65`
 - 完成状态：Spec、实现与验收项目均已完成
 
+## 验收入口
+
+以下命令从 Ubuntu 中的 `lab-4` 根目录执行。整体验收从主分支运行 `python3 verify.py 4`，结果保存在自动创建的独立目录。
+
+`make -j4 run` 应显示两条 `proczero: hello world!`。统一脚本在隔离构建中检查 ecall 返回值、未知调用返回 -1、用户态定时器和 UART，以及空指针异常只终止违规进程。另一组测试注入页表分配失败与重复映射，要求已建映射保持不变，测试结束时完整归还 1,024 个内核页。
+
+[构建规则](Makefile)把用户镜像生成的数组放在 `target/user/initcode.h`。[进程初始化](src/kernel/proc/proc.c)显式依赖这个文件。并行构建与重复构建不会在 `src/user` 下生成或覆盖文件。
+
+[课程任务原文](https://gitee.com/christinaaa/ecnu-oslab-2026-task/blob/lab4/README.md) · [本阶段设计约定](spec/design.yaml)。
+
 ## 1. 发布依据与实验目标
 
 课程仓库已经在 `master@6ce45ee9` 发布 Lab4 PPT，并在独立的 `lab4` 分支提供
@@ -35,14 +45,7 @@ Lab4 的目标是在 Lab3 的双核、中断和 Sv39 基础上建立第一个用
 | 调试器 | GDB multiarch 12.1 |
 | Make | GNU Make 4.3 |
 
-源码通过 VMware 共享文件夹实时映射，Windows 侧只负责编辑，所有编译、QEMU 和 GDB
-操作均在 Ubuntu 中执行：
-
-```text
-Windows: E:\oslab\oslab
-    <-> Ubuntu: /home/oslab/lab/oslab
-    <-> 挂载点: /mnt/hgfs/oslab-host/oslab
-```
+编译、运行和 GDB 调试在 VMware Ubuntu 的独立副本内完成。下文从本分支根目录开始。
 
 ## 3. 框架整合与兼容策略
 
@@ -159,14 +162,14 @@ initcode.c
   -> initcode.o
   -> initcode.elf
   -> objcopy: initcode.bin
-  -> xxd -i: src/user/initcode.h
+  -> xxd -i: target/user/initcode.h
   -> proc.o
   -> kernel-qemu.elf
 ```
 
 用户代码增加 `-msmall-data-limit=0`，避免在尚未初始化用户 `gp` 的阶段生成 small-data 相对
 访问。Makefile 保留 `.DEFAULT_GOAL := build`、固定助教工具链、依赖文件和可靠的
-`make clean -> make debug` 路径；生成的 `initcode.h` 已加入 `.gitignore`。
+`make clean -> make debug` 路径；生成的 `initcode.h` 只保存在 `target/user/`，构建不写入源码树。
 
 ## 8. 验证结果
 
@@ -269,14 +272,13 @@ sepc = 0x0000000000001010, stval = 0x0000000000000000
 ## 10. 复现命令
 
 ```bash
-cd /home/oslab/lab/oslab
 make clean && make build
 make run
 ```
 
 退出 QEMU：先按 `Ctrl-a`，再按 `x`。
 
-GDB 调试：
+GDB 端口随用户 ID 变化。以下示例按 UID 1000 编写，其他用户请以终端一命令中的端口为准。
 
 ```bash
 # 终端一
@@ -291,13 +293,4 @@ gdb-multiarch -q -nx target/kernel/kernel-qemu.elf
 
 ## 11. VisionFive 2 适配边界
 
-当前用户页表、trampoline、S-mode trap、SBI TIME/HSM 和不固定首个启动 hart 的结构可继续
-复用于 VisionFive 2。真正上板仍需按助教最终固件和 DTB 完成：
-
-- 将固件 hart ID 映射为紧凑的内核 CPU 索引；
-- 从 DTB 获取 DRAM、保留区、UART、PLIC 和 timebase，而不是使用 QEMU 常量；
-- 适配 JH7110 的 DesignWare APB UART 寄存器宽度和间隔；
-- 确定 U-Boot/OpenSBI 装载地址、镜像格式和页表物理范围；
-- 在实体板上重新验证 trampoline、timer、PLIC、串口和用户态往返。
-
-因此当前结果保留了可移植的 S-mode/SBI 边界，但不把 QEMU 验收等同于开发板适配完成。
+本阶段面向 QEMU virt，由 OpenSBI 提供 TIME 与 HSM。UART、PLIC 和 RAM 仍使用 QEMU 地址。Lab5 的 VF2 构建改用实际物理 hart ID 1–4、JH7110 的 32 位串口寄存器、板级 PLIC context 及 U-Boot Image 头。本分支生成的 QEMU ELF 不用于实板。
