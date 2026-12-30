@@ -44,6 +44,12 @@ python3 verify.py
 
 若希望每次都从干净镜像开始，可改用 `make -j4 run RAMDISK=1`。执行 `make -j4 shell RAMDISK=1` 则进入用户态 Shell。完整演示见该分支的 `docs/demo.md`。离开 QEMU 依次按 `Ctrl+A`、`X`。
 
+### 用一次 Shell 会话观察多个内核模块
+
+在 `lab-9` 执行 `make present`。它会启动新的 QEMU，从用户态依次执行写时复制、按需文件映射、反馈调度、管道、文件并发、内核线程和 FAT12 测试，再跨文件系统复制数据。演示脚本在串口输出中逐项核对结果，出现异常立即退出。`make showcase` 保留命令行供手动操作，`make present CPUNUM=4` 可用四核复现。`lab-9/docs/plus.md` 记录实现、实验条件和观测数据。
+
+`python3 verify.py 9` 包括基础内核、拓展内核及其对照实验。主机 gcc 需支持 AddressSanitizer 和 UndefinedBehaviorSanitizer。检测到 `dosfstools` 与 `mtools` 后，还会对照外部 FAT 工具双向读盘。缺少这些工具时日志会明确说明该项未运行。普通构建只用 Python 生成 FAT12 示例卷。
+
 ## 开发板与证据范围
 
 Lab5 要求在 VisionFive 2 上执行相应任务。Lab5、Lab6 分支分别保存 4 份和 9 份历史串口原文，可用完整 Git 克隆执行 `python3 checks/history.py --out vf2-rebuilt.json`，逐一比对原始提交重建的 6 个二进制与记录中的 SHA-256、CRC32。

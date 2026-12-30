@@ -91,6 +91,13 @@ def tasks(n, src, folder, out, smoke, uboot):
         run("python3", "-u", "tools/test-fs.py", "lab8")
         run("python3", "-u", "tools/test-fs.py", "lab9-default")
         run("make", "-s", "check-demo")
+        run("make", "-s", "check-plus")
+        run("make", "-s", "present")
+        if all(shutil.which(x) or Path("/usr/sbin", x).is_file()
+               for x in ("fsck.fat", "mkfs.fat", "mmd", "mcopy", "mtype")):
+            run("python3", "-B", "tools/test-fat.py", "--external")
+        else:
+            print("Extra FAT tools not installed. External comparison NOT RUN.")
         lastclose.check(src, folder / "fixtures")
     board.check(n, src, out)
 

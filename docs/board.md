@@ -6,6 +6,26 @@ Lab5 明确要求把任务 1–5 带到 VisionFive 2。已有当时的 4 份 Lab
 
 Lab7–9 的默认持久性验证使用 QEMU VirtIO。该板的 Ubuntu TF 卡没有给实验确认过的独立数据分区。保持 `SDIO_FS_FIRST_SECTOR=0` 和 `SDIO_FS_SECTORS=0`。Lab9 的 RAM 镜像不会初始化板载块设备，重启丢失数据。它不能证明 SDIO 持久化。
 
+## 两种操作方式
+
+完成下节接线后，可以选用[串口助手](../checks/ram_boot.py)，也可以按第 2、3 节使用 minicom 手动传输。**不要让两种方式同时打开同一个串口**。助手仅适用于实验中原先使用的 VF2 v1.3B、4 GiB、原版 TF 卡、U-Boot 2021.10 与下述设备树。需 Ubuntu 上的 `python3-serial`、`psmisc` 和 `lrzsz`。串口原始记录可能含设备标识，保存在自己的实验目录内。
+
+从主分支根目录（离线版为 `branches/master`）执行。`r` 应指向本次课程检查的 `results` 目录。每条命令单独运行，`--out` 必须指定新文件。先只接串口，启动第一条命令，看到等待冷启动的提示再接独立电源。
+
+```sh
+r=/path/to/results
+python3 -B checks/ram_boot.py --port /dev/ttyUSB0 --out probe.log
+```
+
+它等待原板的倒计时，按空格进入 U-Boot，检查内存保留区、板上固件、传输命令、SD 卷和 DTB 路径，然后停在 `StarFive #`。这个步骤不加载内核。确认输出与本板一致后，使用同一串口继续。
+
+```sh
+python3 -B checks/ram_boot.py --port /dev/ttyUSB0 --resume \
+  --image "$r/lab-5/vf2/lab5-selftest.bin" --out lab5-new.log
+```
+
+`--resume` 只用于已停在 U-Boot 提示符的情况。命令通过 YMODEM 把一个文件送入内存，核对传输长度、核验 CRC 及原 DTB 后再启动。助手不会保存环境变量或发出写介质命令。任何条件不符就保留日志停下，不要手工放过检查。切换实验内核前先按第 4 节安全断电，换用 `lab-6/vf2/lab6-selftest.bin` 或 `lab-9/vf2/lab9-plus.bin` 和新日志名。冷启动时去掉 `--resume`，依旧等助手提示后再给板供电。
+
 ## 1　接线前完全断电
 
 先拔掉开发板 Type-C 电源和电脑上的 USB 转串口。沿用之前可启动的 VF2 v1.3B、4 GB 和原 TF 卡。不要刷卡、更新 SPI 或移动分区。
@@ -57,6 +77,7 @@ help booti
 | `lab-6/vf2/lab6-selftest.bin` | 进程复制、睡眠与等待 |
 | `lab-9/vf2/lab9-ram.bin` | 内存盘上的四个课程程序及扩展检查 |
 | `lab-9/vf2/lab9-shell.bin` | `oslab$` 交互命令行 |
+| `lab-9/vf2/lab9-plus.bin` | 写时复制、反馈调度、管道、内核线程、文件映射与 FAT12 |
 
 确认支持 YMODEM 后，在 U-Boot 里执行 `loady 0x40200000`。在 minicom 按 `Ctrl+A` 后按 `S`，选择 ymodem 和一个 bin 文件。传送结束核对实际字节数，执行 `crc32 0x40200000 ${filesize}`，与这一个文件的清单比对。若传输长度含填充或校验不一致，先停下排查。若没有 loady，也先停下，不要改为写 TF 卡。
 
@@ -83,5 +104,17 @@ Lab5 或 Lab6 SELFTEST 要看 1、2、3、4 四个物理 hart 各启动一次、
 ```sh
 python3 checks/board.py results/lab-5/vf2/lab5-selftest.bin "$log"
 ```
+
+对于 `lab9-plus.bin`，助手在进入 Shell 后自动依次发送下列五条命令。手动操作时也必须在每个新提示符后再输入一条。保持当前目录为根目录，最后等待 Shell 提示符重新出现。
+
+```text
+demo
+cat abcd.txt|cat|cat|wc
+cat /fat/docs/note.txt|wc
+crc32 /fat/docs/chain.txt
+/fat/ps.elf
+```
+
+可用 `python3 -B checks/board.py "$r/lab-9/vf2/lab9-plus.bin" lab9-new.log` 离线复核。脚本检查 U-Boot 记录的内核范围和 CRC、四个硬件 hart、内存盘与 FAT12 挂载、七个子程序的通过标志和后四条命令的实际结果。一个日志只对应一次启动。串口回环、QEMU 以及单独的构建记录都不能代替实板测试。
 
 若是实验内核，等所有验收消息完成。在仅运行内存镜像且无介质写入时，先拔 Type-C，再拔 USB 串口。若已恢复板载 Ubuntu，先在板端正常执行 `sudo poweroff` 并等关机完成。两端断电后再拔线或拨动开关。历史 TF 直启曾出现过偶发 BootROM 读卡失败，不依赖自动复位完成连续切换。
