@@ -95,5 +95,6 @@ make -j4 shell CPUNUM=2 DISKIMG="$demo/fs.img"
 | `make shell` | 独立的 Shell 磁盘 | 日常交互，重启保留数据 |
 | `make check-demo` | 独立检查两种镜像和两种 Shell | 验收扩展能力 |
 | `make build PLATFORM=vf2 RAMDISK=1 TEST=shell` | 内核中嵌入的易失镜像 | 只构建，需另行上板 |
+| `make build PLATFORM=vf2 RAMDISK=1 TEST=shell PLUS=1` | 拓展内存盘与只读 FAT12 | [实板四核通过](vf2/plus.txt) |
 
 课程默认磁盘的数据区逻辑大小为 5 GiB。请在支持稀疏文件的 Linux 本地文件系统运行。已有镜像由 mkfs 保留，更新用户 ELF 后请用新的 `DISKIMG` 路径。`make clean` 会移除 target 下的本地磁盘，需要保留的数据应放到独立路径。原板的 Ubuntu TF 卡不可作为实验数据盘直接初始化。

@@ -97,4 +97,4 @@ python3 -B tools/test-fat.py --external
 
 `check-plus` 会编译启用 ASan 和 UBSan 的宿主机 FAT 测试，逐字节核对五个文件并拒绝 15 种构造错误。`--external` 另需 `dosfstools` 和 `mtools`，它用 `fsck.fat`、`mtype` 查内置卷，再用 `mkfs.fat` 和 `mcopy` 创建另一个使用 1,024 字节簇的卷，由内核同一解析器读回跨目录簇的最后一个文件。运行后可在各核数对应目录查看 `comparison.json`、`first.log`、`cold.log`、`fat-audit.json` 或 `shell-audit.json`。
 
-VisionFive 2 的拓展示例用 `make -j4 build PLATFORM=vf2 RAMDISK=1 TEST=shell PLUS=1` 生成。内存盘镜像不链接 SDIO 和 VirtIO 存储驱动。实板是否通过须另查同一镜像的 U-Boot CRC 和真实串口日志。
+VisionFive 2 的拓展示例用 `make -j4 build PLATFORM=vf2 RAMDISK=1 TEST=shell PLUS=1` 生成。内存盘镜像不链接 SDIO 和 VirtIO 存储驱动。[上板记录](vf2/plus.txt)显示 U-Boot 对 1,274,288 字节镜像计算 CRC32 得到 `719b7aa7`。同次启动又进行了[写入读回](vf2/ram-write.txt)和[压力测试](vf2/ram-stress.txt)。

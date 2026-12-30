@@ -1,0 +1,37 @@
+{
+  "branch": "lab-9",
+  "source": "9ae1cef5ea34829659d8ec3735fda8dc2fd729d6",
+  "date": "2026-12-30",
+  "log": "plus.txt",
+  "result": {
+    "binary": "lab9-plus.bin",
+    "bytes": 1274288,
+    "sha256": "c8e5d5ba34fe8941e9a4f2d15d7c22633936494ba7eed0172d2ae1e86008da66",
+    "crc32": "719b7aa7",
+    "observation": {
+      "active_harts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "commands": 5,
+      "checks": [
+        "COW",
+        "MAP",
+        "MLFQ",
+        "PIPE",
+        "IO",
+        "KTHREAD",
+        "FAT",
+        "DEMO"
+      ],
+      "crc32": "719b7aa7",
+      "media": "RAM"
+    },
+    "log_sha256": "b17664757e0e6f0931211f61cb0ade808da088cc0dc348b879b5a32466e31c64"
+  },
+  "raw_bytes": 10301,
+  "private_raw_sha256": "3ca0fb6bfa328f2c12143f441df532765d5b13ba477d4a6d05d16dc10a428d92",
+  "included_offset": 7535
+}
