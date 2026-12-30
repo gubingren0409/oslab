@@ -10,7 +10,13 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = pathlib.Path(os.environ.get("OSLAB_FS_CACHE", str(pathlib.Path.home() / ".cache/ecnu-oslab/lab789")))
 
-def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"", fs_test=0, ram=False, plus=False):
+# Send only the current line. On SMP a later UART echo can split an earlier write.
+DIALOG = (("INPUT: \0", b"bad\x15helx\x7flo\r"), ("Q1: ", b"Hello\n"),
+          ("Q2: ", b"Guess who I am\n"), ("Q3: ", b"How many free memory left\n"),
+          ("Q4: ", b"Good job\n"))
+
+
+def run(test, marker, harts=2, buffers=8, timeout=30, image=None, dialog=(), fs_test=0, ram=False, plus=False):
     options = [f"TEST={test}", f"CPUNUM={harts}", f"NBUFFER={buffers}", f"FS_TEST={fs_test}"]
     if plus:
         options.append("PLUS=1")
@@ -36,10 +42,10 @@ def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"
         deadline = time.monotonic() + timeout
         while p.poll() is None and time.monotonic() < deadline:
             text = log_path.read_text(errors="replace")
-            if input_bytes and "INPUT:" in text:
-                p.stdin.write(input_bytes)
+            if dialog and dialog[0][0] in text:
+                p.stdin.write(dialog[0][1])
                 p.stdin.flush()
-                input_bytes = b""
+                dialog = dialog[1:]
             if marker in text or "panic" in text or "_FAIL" in text:
                 break
             time.sleep(0.1)
@@ -48,6 +54,7 @@ def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"
         p.wait(timeout=5)
         p.stdin.close()
     text = log_path.read_text(errors="replace")
+    assert not dialog, (dialog[0][0], text)
     assert ("RAMDISK: volatile" in text) == ram, text
     assert marker in text and "panic" not in text and "_FAIL" not in text, text
     assert sorted(re.findall(r"cpu (\d+) is booting with OpenSBI!",text)) == [str(i) for i in range(harts)],text
@@ -87,11 +94,14 @@ if __name__ == "__main__":
         test, buffers = ("lab9", 64) if args.lab == "lab9" else ("", 16384)
         for harts in (1, 2):
             text,image=run(test,"LAB9_PASS",harts,buffers=buffers,timeout=300,ram=ram,plus=args.plus,
-                input_bytes=b"bad\x15helx\x7flo\rHello\nGuess who I am\nHow many free memory left\nGood job\n")
+                dialog=DIALOG)
             for marker in ("COURSE_TEST_1_PASS","COURSE_TEST_2_PASS","COURSE_TEST_3_PASS","COURSE_TEST_4_PASS",
                            "LAB9_REMOVED_CWD_PASS","LAB9_EDGE_PASS","LAB9_ELF_PASS","LAB9_LAST_CLOSE_PASS rounds=8","LAB9_FS_PASS","Hi, I am gpt0!","Thanks for your kind words!"):
                 assert marker in text,text
             assert "OUTPUT: \x00hello\n" in text,text
+            assert "ERROR: hello\n" in text, text
+            for prompt, reply in DIALOG[1:]:
+                assert prompt + reply.decode() in text, text
             for token in ("get 4 argument:", "arg 1 = 111", "arg 2 = 222", "arg 3 = 333",
                           "Your procid is ", "free pages in user space!"):
                 assert token in text, text
