@@ -3,7 +3,7 @@
 - 学生：谷秉仁
 - 实验分支：`lab-1`
 - 课程框架：`course/lab1@e1f2efd5`
-- 完成状态：核心目标与课后并发实验已完成
+- 完成状态：完成核心目标、并发对照和三项选做实验
 
 ## 验收入口
 
@@ -18,6 +18,29 @@
 [入口汇编](src/kernel/boot/entry.S)保留 QEMU 交给内核的 `a1`。hart 0 在 M 态解析 DTB，将 CPU 节点数、内存区和串口基址复制到 [BootInfo](src/kernel/boot/bootinfo.h)。S 态只读这些数值。解析器按[扁平设备树格式](https://devicetree-specification.readthedocs.io/en/stable/flattened-format.html)处理大端整数和四字节对齐。
 
 [实现](src/kernel/boot/bootinfo.c)只针对本实验 QEMU virt 的单一内存区、两格地址和两格长度。统计的是设备树中的 CPU 节点，未实现禁用核过滤、保留内存分配或通用总线地址转换。启动栈仍预留两个槽，UART 驱动沿用课程地址。默认内核不编入解析器。
+
+### 进阶实验 · 从 UEFI 启动
+
+[加载器](efi/loader.c)和[内核入口](efi/entry.S)分别保留固件和内核的职责。QEMU 先运行 OpenSBI 和单核 S 态 U-Boot，U-Boot 从临时 FAT 分区启动 [RV64 PE32+ 应用](efi/pe.py)。应用从 EFI 配置表找出 DTB，复用上面的解析器，只传递 `BootInfo` 数值。固件为内核在 `0x80600000` 保留 16 页，加载器复制内核，清零剩余空间，并取最新内存映射的键退出启动服务。切换到新栈后调用同一份 `main`，后续输出只用内核 UART。普通入口仍按课件要求从 M 态进入 S 态。
+
+```sh
+make -j4 efi
+# 若 Ubuntu 已有 S 态固件，可以直接指定绝对路径。
+make check-efi UBOOT=/usr/lib/u-boot/qemu-riscv64_smode/uboot.elf
+```
+
+原虚拟机有 `mtools`、`sgdisk` 和交叉工具链。缺少固件时可在用户目录解包 Ubuntu 的 `u-boot-qemu`，不用安装。本轮使用 jammy-updates 的 `2022.01+dfsg-2ubuntu2.9`，固件 ELF 的 SHA-256 为 `3342bc7f772467e46d06bb15dfdfaedf8148eabde4975ed5aeb3d4e64ca2a3a1`。以下命令从本分支根目录执行。
+
+```sh
+work=$(mktemp -d "$HOME/lab1-efi.XXXXXXXX")
+(cd "$work" && apt-get download u-boot-qemu && dpkg-deb -x ./*.deb local)
+fw="$work/local/usr/lib/u-boot/qemu-riscv64_smode/uboot.elf"
+make -j4 check-efi UBOOT="$fw"
+```
+
+[验证程序](efi/check.py)每次新建一个 16 MiB 普通文件作为虚拟磁盘，创建独立的 8 MiB EFI 系统分区，放入 `EFI/BOOT/BOOTRISCV64.EFI`。不会访问实板或宿主机块设备。单核 128 MiB、192 MiB 均见 `ECNU EFI: kernel loaded`、`UEFI_KERNEL_PASS`、与实际容量匹配的 DTB 输出和 `cpu 0 is booting!`。新建的临时分区没有 `ubootefi.var`，固件可能报告变量文件不存在，验收依赖其后真实内核入口的输出。此实现仅覆盖 QEMU virt 的单 hart、固定加载地址和不超过 16 KiB 的固件内存映射。它不初始化新的物理内存池。
+
+参考 [U-Boot bootefi](https://docs.u-boot.org/en/latest/usage/cmd/bootefi.html)、[UEFI 2.11 的 ExitBootServices 约定](https://uefi.org/sites/default/files/resources/UEFI_Spec_Final_2.11.pdf#page=288)及 [PE 格式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)。
 
 [课程说明与示例](docs/course/lab1.md)单独存放，报告中的记录来自本实验运行。
 

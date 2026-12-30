@@ -98,3 +98,5 @@ clean:
 .PHONY: print-target
 print-target:
 	@echo $(TARGET)
+
+include efi/rules.mk
