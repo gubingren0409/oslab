@@ -2,12 +2,13 @@ module: kernel/syscall
 owns:
   - src/kernel/syscall/syscall.c
   - src/kernel/syscall/sysfunc.c
+  - src/kernel/syscall/sysfs.c
 state:
-  syscall_table: 本阶段编号1至10依次为brk、mmap、munmap、print_str、print_int、getpid、fork、wait、exit、sleep；内核与用户共享同一编号头文件。
+  syscall_table: 本阶段编号1至10依次为brk、mmap、munmap、print_str、print_int、getpid、fork、wait、exit、sleep；11 至 21 号提供块、inode 位图和缓存实验。两端共用 src/user/syscall_num.h。
 rules:
   - a7为64位调用号，a0至a5为参数，a0为返回值；仅usertrap推进PC一次4字节。
   - 分发表检查完整64位编号；未知号返回-1；所有用户指针经uvm访问。
-  - 长度先检查64位值再缩窄；mmap失败0，其他可失败调用返回-1。
+  - 长度先检查64位值再缩窄；mmap 与 get_block 失败返回 0，块和 inode 耗尽返回 0xffffffff，flush 返回实际释放数。
   - exit不返回；wait的非法退出码地址失败不得回收子进程。
 functions:
   'void syscall(void);':

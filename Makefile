@@ -12,7 +12,7 @@ include common.mk
 # 沿用助教规定的 riscv64-linux-gnu 工具链。
 CPUNUM ?= 2
 ifeq ($(filter $(CPUNUM),1 2),)
-$(error Lab6 supports CPUNUM=1 or CPUNUM=2)
+$(error Lab7 supports CPUNUM=1 or CPUNUM=2)
 endif
 # 两个平台的生成文件完全隔离。
 TARGET = target/$(PLATFORM)/lab7
@@ -84,7 +84,7 @@ QEMU     = qemu-system-riscv64  # 指定QEMU程序
 QEMUOPTS = -machine virt -bios default -kernel $(ELFKernel)  # 使用OpenSBI启动S-mode内核
 QEMUOPTS += -m 130M -smp $(CPUNUM) -nographic  # 物理内存从0x80000000到0x88200000
 DISKIMG ?= $(TARGET)/disk.img
-ifeq ($(FS_ENABLED),1)
+ifeq ($(PLATFORM)-$(FS_ENABLED),qemu-1)
 QEMUOPTS += -drive file=$(DISKIMG),if=none,format=raw,id=fs0 -device virtio-blk-device,drive=fs0,bus=virtio-mmio-bus.0
 run debug: disk
 endif
@@ -195,3 +195,7 @@ $(ELFKernel): $(KernelOBJ) $(KERNEL_LD) | $(TARGET)
 # 清理目标：删除输出目录
 clean:
 	rm -rf target
+
+.PHONY: check
+check:
+	python3 tools/test-fs.py lab7

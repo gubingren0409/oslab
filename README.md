@@ -2,9 +2,19 @@
 
 学生：谷秉仁。实验分支：`lab-7`。
 
+## 验收入口
+
+以下命令从 Ubuntu 中的 `lab-7` 根目录执行。整体验收从主分支运行 `python3 verify.py 7`，结果保存在自动创建的独立目录。
+
+`make check` 使用全新镜像分别运行单核、双核和默认缓存配置。[用户测试](tests/user/lab7.c)与[主机检查器](tools/test-fs.py)逐项核对五组位图快照、六次缓存链表状态、8 槽全满后的失败和归还后的恢复。位图边界用 65,537 个有效位覆盖第 32,767、32,768 和 65,536 位，最后一个位图块只有一位有效。
+
+`python3 tools/test-virtio.py --harts 2 --rounds 3` 在四个进程同时访问块设备时检查中断完成、回收后读回和镜像内容。`make -j4 run` 采用课程默认的 16,384 槽，正常结束标志为 `LAB7_PASS`。
+
+对应的[规格增量](spec/patches/lab7.yaml)列出本阶段新增的接口与检查条件。
+
 ## 要求与框架
 
-在已完成的 Lab6 上接入课程 `lab7@393b5226eee758f16f607c22d36faaf3649c5c50`：制作 4096 字节块磁盘，读取超级块，通过 VirtIO/SDIO 完成磁盘中断读写，实现活跃/非活跃缓冲区缓存及数据块、inode 位图，增加 11～21 号实验系统调用。原始要求保存在 [课程文档](docs/course/lab7.md)。
+在已完成的 Lab6 上接入课程 `lab7@393b5226eee758f16f607c22d36faaf3649c5c50`：制作 4096 字节块磁盘，读取超级块，通过 VirtIO 完成磁盘中断读写并保留 SDIO 接口，实现活跃/非活跃缓冲区缓存及数据块、inode 位图，增加 11～21 号实验系统调用。原始要求保存在 [课程文档](docs/course/lab7.md)。
 
 ## 实现
 
@@ -18,17 +28,16 @@ VirtIO 队列使用睡眠等待、中断唤醒及单调 16 位完成计数。内
 
 ## 环境与运行
 
-继续使用原 VMware Ubuntu 22.04.5，GCC 11.4.0、binutils 2.38、QEMU 5.1.0 / OpenSBI 0.7。Windows `E:\oslab\oslab` 与 Ubuntu `/home/oslab/lab/oslab` 为同一共享目录。以下命令均在该 Ubuntu 中执行：
+继续使用原 VMware Ubuntu 22.04.5，GCC 11.4.0、binutils 2.38、QEMU 5.1.0 / OpenSBI 0.7。最终复核直接在虚拟机 ext4 文件系统的独立分支副本中完成。以下命令均在该 Ubuntu 中执行：
 
 ```sh
-cd /home/oslab/lab/oslab
 python3 tools/test-fs.py lab7
 python3 tools/test-labs.py lab6
 make -j2 PLATFORM=vf2 build
 make run TEST=lab7 NBUFFER=8
 ```
 
-自动测试将新镜像放在 Ubuntu 本地 `/home/oslab/.cache/ecnu-oslab/lab789`，避免共享文件系统的大文件开销。QEMU 显式绑定 `virtio-mmio-bus.0`，与框架 0x10001000/IRQ1 一致。各平台、核数、实验、缓存规模、用户测试与 SELFTEST 输出目录隔离。Lab6 回归使用 `FS_ENABLED=0` 保持原测试条件。
+自动测试将新镜像放在 Ubuntu 本地 `~/.cache/ecnu-oslab/lab789`，避免共享文件系统的大文件开销。QEMU 显式绑定 `virtio-mmio-bus.0`，与框架 0x10001000/IRQ1 一致。各平台、核数、实验、缓存规模、用户测试与 SELFTEST 输出目录隔离。Lab6 回归使用 `FS_ENABLED=0` 保持原测试条件。
 
 ## 验证
 
@@ -36,7 +45,7 @@ make run TEST=lab7 NBUFFER=8
 - 按课程顺序获取 0/3/7/2/4 号相对块，归还 7/0/4 并回收 3 个缓存，记录链表。
 - 8 槽测试配置及默认 16384 槽配置；QEMU 退出后由宿主测试程序直接读取镜像核对块 5000 的完整内容。
 - 特制 65537 位镜像验证 32767/32768 跨块边界、65536 末位、耗尽返回值及释放再分配。
-- Lab6 单核、双核回归与 VF2 构建结果见 [验证记录](docs/verification/lab7.txt)。
+- Lab6 单核、双核回归与 VF2 构建旧版结果见 [阶段验证记录](docs/verification/lab7.txt)。
 
 睡眠锁 SELFTEST 原有 4 秒等待在当前虚拟机负载下不足，延长等待后通过；测试断言及内核算法保留。构建与串口完整日志留在对应 `target` 目录。
 
