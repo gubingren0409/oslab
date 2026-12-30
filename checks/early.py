@@ -140,6 +140,11 @@ def check(n, source, output):
             data = run(sample(f'buddy-{count}'), marker.encode(),
                        options=('BUDDY=1', f'CPUNUM={count}'), harts=count)
             assert b'BUDDY_SERIAL_PASS pages=512 isolated=256 merged=512' in data
+            for flag in ('LARGE_PAGE_PASS bytes=2097152 lower_tables=1->2 leaves=512 hole=256 remapped=257',
+                         'HEAP_SERIAL_PASS slots64=63 objects1024=1536 exhausted=1',
+                         f'HEAP_PASS harts={count} allocations={1280*count} recovered=512'):
+                assert data.count(flag.encode()) == 1, flag
+                print(flag)
             assert data.count(boot) == count
             print(marker)
         d = sample('pages')

@@ -20,12 +20,14 @@ python3 verify.py
 
 使用 VMware Ubuntu 22.04.5、GNU Make 4.3、GCC 11.4、Binutils 2.38、QEMU 5.1.0、gdb-multiarch 12.1、Python 3.10、Git、tar、xxd 和主机 gcc。工具链前缀为 `riscv64-linux-gnu-`。请使用本地 ext4 路径。Lab7 起使用稀疏镜像，逻辑大小与实际硬盘占用不同。不要用 `python3 -O` 关闭断言。
 
+完整检查还会编译 Lab1 的 UEFI 应用。若要实际从 U-Boot 加载，先按 `lab-1` 报告准备 `u-boot-qemu` 中的 RV64 S 态固件、`mtools` 和 `sgdisk`。执行 `python3 verify.py --uboot "$fw" 1`，去掉末尾的 `1` 可运行全部实验。`results.json` 单列 `efi`，不提供固件时只记 `BUILD_ONLY`。Lab2 选做实验随完整检查自动在单核、双核运行。
+
 ## 按阶段查看
 
 | 分支与报告 | 核心内容 | 复核重点 |
 | --- | --- | --- |
-| [lab-1](https://gitee.com/gubingren0409/oslab/tree/lab-1) | M 态启动、串口、锁 | 双核累加 200 万次、并行输出、可选 DTB 读取 |
-| [lab-2](https://gitee.com/gubingren0409/oslab/tree/lab-2) | 双页池和 Sv39 | 1,024 页回收、跨页、权限和可选伙伴分配器 |
+| [lab-1](https://gitee.com/gubingren0409/oslab/tree/lab-1) | M 态启动、串口、锁 | 双核累加 200 万次、并行输出、DTB 和 UEFI 启动 |
+| [lab-2](https://gitee.com/gubingren0409/oslab/tree/lab-2) | 双页池和 Sv39 | 1,024 页回收、权限、伙伴分配器、堆和大页拆分 |
 | [lab-3](https://gitee.com/gubingren0409/oslab/tree/lab-3) | Trap、PLIC、SBI TIME | 串口编辑、两种时钟间隔、内核异常 |
 | [lab-4](https://gitee.com/gubingren0409/oslab/tree/lab-4) | 首个用户进程 | 两次 ecall、非法用户访问、页表分配回滚 |
 | [lab-5](https://gitee.com/gubingren0409/oslab/tree/lab-5) | 用户复制、栈、堆和 mmap | 双核内存自测、计时、UART、VF2 历史日志 |

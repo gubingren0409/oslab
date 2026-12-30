@@ -46,7 +46,7 @@ def manifest(folder):
                    p.relative_to(folder).parts[0] != "target")
 
 
-def tasks(n, src, folder, out, smoke):
+def tasks(n, src, folder, out, smoke, uboot):
     def run(*args, error=None):
         print("+", *args, flush=True)
         job = sp.run(args, cwd=src, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
@@ -61,6 +61,10 @@ def tasks(n, src, folder, out, smoke):
     boot.check(n, src, out)
     if smoke:
         return
+    if n == 1:
+        run("make", "-s", "-j4", "efi")
+        if uboot:
+            run("make", "-s", "check-efi", f"UBOOT={uboot}")
     if n <= 4:
         early.check(n, src, folder / "fixtures")
         return
@@ -91,7 +95,7 @@ def tasks(n, src, folder, out, smoke):
     board.check(n, src, out)
 
 
-def verify(n, output, smoke):
+def verify(n, output, smoke, uboot):
     out = output / f"lab-{n}"
     out.mkdir()
     entry = {"lab": n, "status": "FAIL"}
@@ -111,10 +115,12 @@ def verify(n, output, smoke):
             (out / "SOURCE.sha256").write_text(before)
             os.environ.update(env)
             with redirect_stdout(log):
-                tasks(n, src, work, out, smoke)
+                tasks(n, src, work, out, smoke, uboot)
             after = manifest(src)
             change = set(after.splitlines()) ^ set(before.splitlines())
             assert not change, f"input changed outside target/: {sorted(change)}"
+            if n == 1 and not smoke:
+                entry["efi"] = "PASS" if uboot else "BUILD_ONLY"
             entry["status"] = "PASS"
         except Exception:
             traceback.print_exc(file=log)
@@ -138,10 +144,15 @@ def main():
     parser.add_argument("labs", nargs="*", type=int, help="1 through 9, default all")
     parser.add_argument("--boot-only", action="store_true", help="only build, GDB and normal boot")
     parser.add_argument("--out", type=Path, help="new output directory on the Ubuntu filesystem")
+    parser.add_argument("--uboot", type=Path, help="also boot Lab1 via a QEMU RV64 S-mode U-Boot ELF")
     args = parser.parse_args()
     labs = args.labs or list(range(1, 10))
     if not __debug__ or any(n not in range(1, 10) for n in labs) or len(labs) != len(set(labs)):
         parser.error("use distinct lab numbers between 1 and 9 and run without -O")
+    if args.uboot:
+        if args.boot_only or 1 not in labs or not args.uboot.is_file():
+            parser.error("--uboot requires a readable firmware file and the full Lab1 test")
+        args.uboot = args.uboot.resolve()
     if args.out:
         out = args.out.resolve()
         out.mkdir(parents=True, exist_ok=False)
@@ -149,13 +160,15 @@ def main():
         out = Path(tempfile.mkdtemp(prefix="oslab-results-", dir=Path.home()))
     print(f"Results: {out}", flush=True)
     result = {"mode": "boot" if args.boot_only else "full", "labs": []}
+    if args.uboot:
+        result["uboot_sha256"] = hashlib.sha256(args.uboot.read_bytes()).hexdigest()
     versions = ["make", "riscv64-linux-gnu-gcc", "riscv64-linux-gnu-ld",
                 "qemu-system-riscv64", "gdb-multiarch", "python3"]
     result["tools"] = {tool: sp.check_output([tool, "--version"], text=True).splitlines()[0]
                        for tool in versions}
     for n in labs:
         print(f"Lab{n} running ...", flush=True)
-        entry = verify(n, out, args.boot_only)
+        entry = verify(n, out, args.boot_only, args.uboot)
         result["labs"].append(entry)
         (out / "results.json").write_text(json.dumps(result, indent=2) + "\n")
         print(f"Lab{n} {entry['status']}  {out}/lab-{n}/steps.log", flush=True)
