@@ -62,9 +62,13 @@ void vm_mappages(pgtbl_t pgtbl, uint64 va, uint64 pa, uint64 len, int perm)
     assert((perm & (PTE_R | PTE_W | PTE_X)) != 0,
            "vm_mappages: leaf has no permission");
 
+    // Sv39 保留 W=1/R=0。先检查整段物理页号，再为页表申请内存。
+    assert(!(perm & PTE_W) || (perm & PTE_R),
+           "vm_mappages: write requires read");
     uint64 last = va + ((len - 1) / PGSIZE) * PGSIZE;
     uint64 span = last - va;
-    assert(pa <= ~(uint64)0 - span, "vm_mappages: pa range overflow");
+    assert(pa < (1ul << 56) && span < (1ul << 56) - pa,
+           "vm_mappages: pa out of Sv39 range");
 
     for (;;)
     {

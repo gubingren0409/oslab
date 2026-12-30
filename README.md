@@ -5,12 +5,19 @@
 - 课程框架：`course/lab3@00970e65`
 - 完成状态：必做内容与补充测试均已完成
 
+## 验收入口
+
+以下命令从 Ubuntu 中的 `lab-3` 根目录执行。整体验收从主分支运行 `python3 verify.py 3`，结果保存在自动创建的独立目录。
+
+运行 `make -j4 run` 后输入字符，试用退格、Delete 和回车。统一脚本还会在独立副本中将定时间隔分别设为 500,000 和 2,000,000，观察 9 个 tick，核对两种节拍及串口回显。另一个临时内核故意在 S 态读空地址，以 `scause=13` 和明确的 panic 为预期结果。
+
+[内核页表](src/kernel/mem/kvm.c)在分配中间层之前检查只写权限和物理地址上限。验收同时核对 UART、PLIC、内核代码、数据与页池的恒等映射，并检查零地址、CLINT、OpenSBI 和内存上界保持未映射。权限与物理页号字段参见 [RISC-V 特权规范](https://docs.riscv.org/reference/isa/v20250508/_attachments/riscv-privileged.pdf#page=141)。
+
+[课程任务原文](https://gitee.com/christinaaa/ecnu-oslab-2026-task/blob/lab3/README.md)。
+
 ## 1. 发布依据与实验目标
 
-课程发布仓库已经存在独立的 `lab3` 分支，最新提交为 `00970e65`。该分支从
-Lab2 框架继续演进，给出了 trap、PLIC、UART 与 SBI TIME 的实验接口。课程
-`master` 当前没有 Lab3 PPT、标签或 Release，因此本实现以该任务分支中的 README、
-源码结构和待实现项为依据。
+课程 lab3 的 README、配套课件与接口共同定义 trap、PLIC、UART 和 SBI TIME 的实现目标。课程代码版本见页首。
 
 本实验完成以下目标：
 
@@ -33,16 +40,7 @@ Lab2 框架继续演进，给出了 trap、PLIC、UART 与 SBI TIME 的实验接
 | 调试器 | GDB multiarch 12.1 |
 | Make | GNU Make 4.3 |
 
-源码只保留一份，由 VMware 共享文件夹实时映射：
-
-```text
-Windows: E:\oslab\oslab
-    <-> VMware 逻辑路径: /home/oslab/lab/oslab
-    <-> VMware 实际挂载: /mnt/hgfs/oslab-host/oslab
-```
-
-编辑可以在 Windows 侧完成，但交叉编译、QEMU 运行和 GDB 调试均在上述 VMware
-Ubuntu 环境中执行。
+在原 VMware Ubuntu 的独立源码副本中编译、运行和调试，下文从本分支根目录开始。
 
 ## 3. 框架整合与前序实验兼容
 
@@ -148,9 +146,8 @@ UART 中断函数会排空接收 FIFO，并按以下规则回显：
 在 VMware 中执行：
 
 ```bash
-cd /home/oslab/lab/oslab
 make clean && make build
-timeout --signal=INT 6s make run
+make run
 ```
 
 完整构建在 `-Wall -Werror` 下通过。多次启动分别观察到 OpenSBI 将 hart 0 或 hart 1
@@ -271,7 +268,6 @@ panic! trap_kernel_handler
 普通构建与运行：
 
 ```bash
-cd /home/oslab/lab/oslab
 make clean && make build
 make run
 ```
@@ -282,11 +278,9 @@ GDB 调试：
 
 ```bash
 # 终端一
-cd /home/oslab/lab/oslab
 make debug
 
 # 终端二
-cd /home/oslab/lab/oslab
 gdb-multiarch -q -nx -x .gdbinit
 (gdb) break timer_interrupt_handler
 (gdb) continue
@@ -297,14 +291,4 @@ gdb-multiarch -q -nx -x .gdbinit
 
 ## 8. VisionFive 2 适配边界
 
-当前实现避免直接访问 CLINT，统一通过 OpenSBI TIME 和 HSM 扩展完成定时与 hart 启动；
-trap 分发、SBI timer 和共享 ticks 逻辑可继续用于 VisionFive 2。硬件相关部分仍按 QEMU
-`virt` 固定地址配置，真正上板前还需要：
-
-- 从 DTB 获取实际 hart、内存、UART、PLIC 地址与中断号；
-- 建立固件 hart ID 到内核逻辑 CPU 编号的映射；
-- 按开发板串口时钟和寄存器参数初始化 UART；
-- 按板卡 PLIC context 布局配置每个 hart；
-- 补充镜像装载、启动介质和真实硬件中断测试。
-
-因此本实验已经保留可移植的 OpenSBI/S-mode 边界，但不把 QEMU 验证等同于开发板适配完成。
+本阶段面向 QEMU virt，由 OpenSBI 提供 TIME 与 HSM。UART、PLIC 和 RAM 仍使用 QEMU 地址。Lab5 的 VF2 构建改用实际物理 hart ID 1–4、JH7110 的 32 位串口寄存器、板级 PLIC context 及 U-Boot Image 头。本分支生成的 QEMU ELF 不用于实板。
