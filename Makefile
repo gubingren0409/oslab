@@ -112,7 +112,7 @@ USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
 ifeq ($(TEST),shell)
 USER_PROGRAMS += sh
 ifeq ($(PLUS),1)
-USER_PROGRAMS += cowtest ps schedtest pipetest wc grep maptest
+USER_PROGRAMS += cowtest ps schedtest pipetest wc grep maptest iotest demo
 endif
 endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))

@@ -5,7 +5,7 @@
 #define CHECK(c) do { if (!(c)) { fprintf(STDERR, "COW_FAIL line %d\n", __LINE__); sys_exit(1); } } while (0)
 #define info(addr) ((int)syscall(SYS_vmstat, addr))
 
-static void writer(volatile uint8 *p, int before)
+static void writer(volatile uint8 *p, int before, bool eager)
 {
     int cost = before - info(VM_FREE_USER);
     int shared = 0;
@@ -17,13 +17,11 @@ static void writer(volatile uint8 *p, int before)
         else
             CHECK(state == (VM_WRITE | 1));
     }
-#ifdef OSLAB_COW
-    CHECK(shared == PAGES && cost >= 1 && cost <= 4);
-    CHECK(info(writer) == 2);
-#else
-    CHECK(shared == 0 && cost >= PAGES);
-    CHECK(info(writer) == 1);
-#endif
+    if (eager) {
+        CHECK(shared == 0 && cost >= PAGES && info(writer) == 1);
+    } else {
+        CHECK(shared == PAGES && cost >= 1 && cost <= 4 && info(writer) == 2);
+    }
     fprintf(STDOUT, "fork pages=%d shared=%d extra_user_pages=%d\n", PAGES, shared, cost);
     int free = info(VM_FREE_USER);
     p[0] = 201;
@@ -43,9 +41,8 @@ static void writer(volatile uint8 *p, int before)
     int pid = sys_fork();
     CHECK(pid >= 0);
     if (!pid) {
-#ifdef OSLAB_COW
-        CHECK(info(p) == (VM_COW | 2) && info(p + 5*PGSIZE) == (VM_COW | 3));
-#endif
+        if (!eager)
+            CHECK(info(p) == (VM_COW | 2) && info(p + 5*PGSIZE) == (VM_COW | 3));
         p[0] = 107;
         p[5*PGSIZE] = 108;
         CHECK(!sys_munmap((uint64)p + 6*PGSIZE, PGSIZE));
@@ -60,6 +57,7 @@ static void writer(volatile uint8 *p, int before)
 
 void main(int argc, char **argv)
 {
+    bool eager = argc == 2 && !strncmp(argv[1], "eager", 6);
     int start = info(VM_FREE_USER);
     volatile uint8 *p = (uint8 *)sys_mmap(0, PAGES * PGSIZE);
     CHECK(p && info(2) == -1 && info(VA_MAX) == -1);
@@ -75,24 +73,22 @@ void main(int argc, char **argv)
     int pid = sys_fork();
     CHECK(pid >= 0);
     if (!pid)
-        writer(p, u);
+        writer(p, u, eager);
     uint32 status;
     CHECK((int)sys_wait(&status) == pid && status == 42);
     fprintf(STDOUT, "wait balance kernel=%d user=%d\n", k-info(VM_FREE_KERNEL), u-info(VM_FREE_USER));
     CHECK(info(VM_FREE_KERNEL) == k && info(VM_FREE_USER) == u);
     for (int i = 0; i < PAGES; ++i)
         CHECK(p[i * PGSIZE] == i + 1 && (info(p + i*PGSIZE) & VM_REFS) == 1);
-#ifdef OSLAB_COW
-    CHECK(info(p) == (VM_COW | 1));
-#endif
+    if (!eager)
+        CHECK(info(p) == (VM_COW | 1));
     p[0] = 23;
     CHECK(info(p) == (VM_WRITE | 1) && info(VM_FREE_USER) == u);
     CHECK(!sys_munmap((uint64)p, PAGES * PGSIZE));
     CHECK(info(p) == -1 && info(VM_FREE_USER) == start);
-#ifdef OSLAB_COW
-    fprintf(STDOUT, "COW_PASS nested=3 independent=1 last_owner=1 pages_restored=%d\n", PAGES);
-#else
-    fprintf(STDOUT, "EAGER_PASS nested=3 independent=1 pages_restored=%d\n", PAGES);
-#endif
+    if (eager)
+        fprintf(STDOUT, "EAGER_PASS nested=3 independent=1 pages_restored=%d\n", PAGES);
+    else
+        fprintf(STDOUT, "COW_PASS nested=3 independent=1 last_owner=1 pages_restored=%d\n", PAGES);
     sys_exit(0);
 }
