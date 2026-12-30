@@ -31,6 +31,20 @@ def demo(body):
     assert body.endswith(b"exit 0\n"), body
 
 
+def present(send):
+    demo(send(b"demo", b"DEMO_PASS"))
+    assert send(b"cat abcd.txt|cat|cat|wc", b"13000") == b"0 1 13000\n"
+    assert send(b"cat /fat/docs/note.txt|wc", b"2 8 44") == b"2 8 44\n"
+    assert send(b"crc32 /fat/docs/chain.txt", b"120f2c9a") == b"120f2c9a  /fat/docs/chain.txt\nexit 0\n"
+    tasks = send(b"/fat/ps.elf", b"PID STATE Q TICKS RUNS NAME")
+    assert tasks.endswith(b" ps.elf\nexit 0\n"), tasks
+    send(b"cat /fat/docs/note.txt >report")
+    send(b"echo complete >>report")
+    assert send(b"cat report", b"complete") == b"read from FAT12\nwrite to the lab filesystem\ncomplete\n"
+    assert send(b"wc <report", b"3 9 53") == b"3 9 53\n"
+    send(b"free", b"largest_kernel_block=")
+
+
 def fat(send):
     assert send(b"ls /fat", b"PS.ELF") == b".\n..\nDOCS\nWELCOME.TXT\nZERO.TXT\nPS.ELF\n"
     assert send(b"cat /fat/welcome.txt", b"FAT12") == b"ECNU OSLab: read-only FAT12\n"

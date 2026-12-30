@@ -11,6 +11,9 @@ include common.mk
 
 # 沿用助教规定的 riscv64-linux-gnu 工具链。
 CPUNUM ?= 2
+ifneq ($(filter present showcase,$(MAKECMDGOALS)),)
+PLUS ?= 1
+endif
 PLUS ?= 0
 SUPPORTED_HARTS = 1 2
 ifeq ($(PLATFORM)-$(PLUS),qemu-1)
@@ -220,7 +223,9 @@ run: build
 	$(QEMU) $(QEMUOPTS)
 
 # 交互入口单独使用 shell/ 子目录及磁盘，默认 run 仍执行原测试。
-.PHONY: shell showcase
+.PHONY: shell showcase present
+present:
+	python3 -B -u tools/test-shell.py --present $(CPUNUM)
 showcase:
 	$(MAKE) run TEST=shell PLUS=1 RAMDISK=1
 shell:

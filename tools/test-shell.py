@@ -35,6 +35,8 @@ def boot(image, harts, cold, variant="base"):
         cmd += ["-drive", f"file={image},if=none,format=raw,id=fs0",
                 "-device", "virtio-blk-device,drive=fs0,bus=virtio-mmio-bus.0"]
     log = target / ("cold.log" if cold else "first.log")
+    if variant == "present":
+        log = target / f"presentation-{time.time_ns()}.log"
     with log.open("wb") as fd, sp.Popen(cmd, stdin=sp.PIPE, stdout=fd, stderr=sp.STDOUT) as vm:
         offset = 0
 
@@ -52,11 +54,15 @@ def boot(image, harts, cold, variant="base"):
             raise AssertionError((log, end, data[-400:]))
 
         def send(line, expected=b"", end=PROMPT):
+            if variant == "present":
+                print("oslab$ " + line.decode(), flush=True)
             vm.stdin.write(line + b"\n")
             vm.stdin.flush()
             reply = until(end)
             assert reply.startswith(line + b"\n"), reply
             body = reply[len(line) + 1:]
+            if variant == "present" and body:
+                print(body.decode(), end="", flush=True)
             assert expected in body, (line, body, expected)
             assert body.count(b"ERROR: ") <= 1, body
             if not expected:
@@ -70,7 +76,10 @@ def boot(image, harts, cold, variant="base"):
             assert (b"RAMDISK: volatile" in banner) == (image is None), banner
             assert (b"VFS: /fat FAT12 read-only nodes=7\n" in banner) == (variant != "base"), banner
             assert (b"virtio: buddy queue pages=2 aligned=1" in banner) == (variant != "base" and image is not None)
-            if variant in ("control", "eager", "rr"):
+            if variant == "present":
+                print(banner.decode(errors="replace"), end="", flush=True)
+                plus_checks.present(send)
+            elif variant in ("control", "eager", "rr"):
                 plus_checks.control(send, variant)
             elif variant == "selftest":
                 assert re.search(rb"BUDDY_PASS pages=1024 fragmented=512 largest=(512|1024) restored=1", banner)
@@ -153,7 +162,13 @@ if __name__ == "__main__":
     parser.add_argument("--ramdisk", action="store_true", help="check reset to an empty workspace")
     parser.add_argument("--plus", action="store_true", help="also verify the optional Lab9 extensions")
     parser.add_argument("--four", action="store_true", help="four-hart extension rehearsal on QEMU virt")
+    parser.add_argument("--present", type=int, choices=[1, 2, 4], help="show a live RAM-only QEMU session")
     args = parser.parse_args()
+    if args.present:
+        if args.four or args.ramdisk or args.plus:
+            parser.error("--present takes only the hart count")
+        boot(None, args.present, False, "present")
+        raise SystemExit(0)
     if args.four and not (args.plus and args.ramdisk):
         parser.error("--four requires --plus --ramdisk")
     variant = "plus" if args.plus else "base"
