@@ -54,6 +54,8 @@ uint64 sys_vmstat(void)
     uint64 va = arg_raw(0);
     if (va == VM_FREE_USER || va == VM_FREE_KERNEL)
         return pmem_available(va == VM_FREE_KERNEL);
+    if (va == VM_LARGEST_KERNEL)
+        return pmem_largest();
     if (va < USER_BASE || va >= TRAPFRAME)
         return -1;
     pte_t *pte = vm_getpte(myproc()->pgtbl, va, false);

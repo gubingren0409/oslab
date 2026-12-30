@@ -34,6 +34,7 @@
 #define MAP_FILE_PRIVATE 1
 #define VM_FREE_USER 0
 #define VM_FREE_KERNEL 1
+#define VM_LARGEST_KERNEL (~1UL)  // outside Sv39, keep address 2 invalid
 #define VM_REFS 0xff
 #define VM_COW 0x100
 #define VM_WRITE 0x200

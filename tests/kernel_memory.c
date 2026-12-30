@@ -44,12 +44,22 @@ int memory_selftest_uart_control(int c)
     return 0;
 }
 
+#ifdef OSLAB_PLUS
+static uint8 *orders[NCPU];
+static uint32 free_with_orders;
+#endif
+
 // Each real hart allocates and frees its own slice of the shared node pool.
 // The barriers let the boot hart check exhaustion, uniqueness and full recovery.
 void memory_selftest_hart(void)
 {
     int active = NCPU - FIRST_HART;
     int index = mycpuid() - FIRST_HART;
+#ifdef OSLAB_PLUS
+    orders[index] = pmem_alloc_order(index);
+    assert(orders[index] != NULL, "test: concurrent buddy allocation");
+    memset(orders[index], index+1, PGSIZE << index);
+#endif
     int begin = N_MMAP * index / active;
     int end = N_MMAP * (index + 1) / active;
     for (int i = begin; i < end; i++)
@@ -61,6 +71,12 @@ void memory_selftest_hart(void)
 
     if (mycpuid() == boot_hartid)
     {
+#ifdef OSLAB_PLUS
+        free_with_orders = pmem_available(true);
+        for (int i = 0; i < active; ++i)
+            for (int j = 0; j < (PGSIZE << i); ++j)
+                assert(orders[i][j] == i+1, "test: overlapping buddy blocks");
+#endif
         assert(mmap_region_alloc() == NULL, "test: concurrent node exhaustion");
         for (int i = 0; i < N_MMAP; i++)
         {
@@ -74,6 +90,10 @@ void memory_selftest_hart(void)
     while (!nodes_checked)
         ;
     __sync_synchronize();
+#ifdef OSLAB_PLUS
+    int other = (index+1) % active;
+    pmem_free_order((uint64)orders[other], other);
+#endif
     for (int i = begin; i < end; i++)
         mmap_region_free(held_nodes[i]);
     __sync_add_and_fetch(&nodes_freed, 1);
@@ -91,6 +111,10 @@ void memory_selftest_hart(void)
         assert(mmap_region_alloc() == NULL, "test: node pool cardinality");
         for (int i = 0; i < N_MMAP; i++)
             mmap_region_free(held_nodes[i]);
+#ifdef OSLAB_PLUS
+        assert(pmem_available(true) == free_with_orders + (1u << active)-1, "test: cross-hart free");
+        printf("BUDDY_CONCURRENCY_PASS harts=%d pages=%d\n", active, (1u << active)-1);
+#endif
         printf("MMAP_CONCURRENCY_PASS harts=%d\n", active);
         __sync_synchronize();
         nodes_restored = 1;
@@ -167,10 +191,47 @@ static void cow_rollback_test(void)
 }
 #endif
 
+#ifdef OSLAB_PLUS
+static void buddy_test(void)
+{
+    unsigned max = pmem_largest();
+    assert(max >= KERN_PAGES/2 && !pmem_alloc_order(11), "test: initial alignment");
+    for (int i = 0; i < KERN_PAGES; ++i) {
+        uint64 p = (uint64)pmem_alloc(true);
+        assert(p && check_inkernel(p), "test: allocate whole pool");
+        unsigned slot = (p - PGROUNDUP((uint64)ALLOC_BEGIN))/PGSIZE;
+        assert(!held_pages[slot], "test: distinct page");
+        held_pages[slot] = (void *)p;
+        memset((void *)p, 0xa5, PGSIZE);
+    }
+    assert(!pmem_available(true) && !pmem_alloc(true), "test: kernel exhaustion");
+    for (int i = 0; i < KERN_PAGES; i += 2)
+        pmem_free((uint64)held_pages[i], true);
+    assert(pmem_available(true) == KERN_PAGES/2 && pmem_largest() == 1 &&
+           !pmem_alloc_order(1), "test: fragmented pool");
+    for (int i = 1; i < KERN_PAGES; i += 2)
+        pmem_free((uint64)held_pages[i], true);
+    for (unsigned k = 0; (1u << k) <= max; ++k) {
+        uint8 *p = pmem_alloc_order(k);
+        assert(p && !((uint64)p % (PGSIZE << k)), "test: aligned block");
+        assert(pmem_available(true) == KERN_PAGES-(1u << k), "test: exact order accounting");
+        for (unsigned i = 0; i < (PGSIZE << k); ++i)
+            assert(!p[i], "test: zero multi-page block");
+        pmem_free_order((uint64)p, k);
+    }
+    assert(pmem_largest() == max && pmem_available(true) == KERN_PAGES, "test: coalesce");
+    printf("BUDDY_PASS pages=%d fragmented=%d largest=%d restored=1\n",
+           KERN_PAGES, KERN_PAGES/2, max);
+}
+#endif
+
 void memory_selftest(void)
 {
     sleeplock_init(&test_sleep_lock, "test sleeping mutex");
     uint32 initial_kernel = pmem_available(true), initial_user = pmem_available(false);
+#ifdef OSLAB_PLUS
+    buddy_test();
+#endif
 #ifdef OSLAB_COW
     cow_rollback_test();
 #endif

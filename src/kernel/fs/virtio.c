@@ -52,7 +52,13 @@ void virtio_disk_init()
         panic("virtio disk max queue too short");
     *R(VIRTIO_MMIO_QUEUE_NUM) = VIRTIO_NUM;
     *R(VIRTIO_MMIO_QUEUE_ALIGN) = PGSIZE;
+#ifdef OSLAB_PLUS
+    disk.pages = pmem_alloc_order(1);
+    assert(disk.pages && !((uint64)disk.pages % (2*PGSIZE)), "virtio: queue allocation");
+    printf("virtio: buddy queue pages=2 aligned=1\n");
+#else
     memset(disk.pages, 0, sizeof(disk.pages));
+#endif
     *R(VIRTIO_MMIO_QUEUE_PFN) = ((uint64)disk.pages) >> 12;
 
     // desc = pages -- num * VRingDesc

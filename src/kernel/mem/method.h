@@ -8,6 +8,12 @@ uint32 pmem_available(bool in_kernel);
 void pmem_stat(uint32 *kernel_pages,uint32 *user_pages);
 void *pmem_alloc(bool in_kernel);
 void pmem_free(uint64 page, bool in_kernel);
+#ifdef OSLAB_PLUS
+void buddy_init(alloc_region_t *region);
+void *pmem_alloc_order(unsigned order);
+void pmem_free_order(uint64 page, unsigned order);
+unsigned pmem_largest(void);
+#endif
 #ifdef OSLAB_COW
 void pmem_share(uint64 page);
 unsigned pmem_refs(uint64 page);

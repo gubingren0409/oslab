@@ -36,9 +36,12 @@ typedef struct used_area {
 } used_area_t;
 
 typedef struct disk {
-    // 驱动需要8KB的连续空间, 不适合用pmem_alloc来申请
-    // 所以直接定义在这里
+    // VirtIO queue occupies two physically contiguous pages.
+#ifdef OSLAB_PLUS
+    char *pages;
+#else
     char pages[2 * PGSIZE];
+#endif
     
     vring_desc_t *desc;
     used_area_t *used;

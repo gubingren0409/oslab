@@ -56,6 +56,10 @@ def fat(send):
 def first(send, stress):
     demo(send(b"demo", b"DEMO_PASS"))
     fat(send)
+    memory = send(b"free", b"largest_kernel_block=")
+    values, = re.findall(rb"^free pages: kernel=(\d+) user=(\d+) bytes/page=4096 largest_kernel_block=(\d+)\n$", memory)
+    kernel, user, largest = map(int, values)
+    assert user > 0 and 0 < largest <= kernel <= 1024 and not largest & (largest-1)
     observed = send(b"maptest check", b"MAP_POOL_PASS regions=256 rollback=126")
     assert re.findall(rb"user exception: (.+)", observed) == [b"store/AMO page fault"], observed
     assert b"MAP_RO_FAULT_PASS\n" in observed and observed.endswith(b"same_inode=1\nexit 0\n")

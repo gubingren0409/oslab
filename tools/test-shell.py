@@ -69,9 +69,12 @@ def boot(image, harts, cold, variant="base"):
                 str(i).encode() for i in range(harts)]
             assert (b"RAMDISK: volatile" in banner) == (image is None), banner
             assert (b"VFS: /fat FAT12 read-only nodes=7\n" in banner) == (variant != "base"), banner
+            assert (b"virtio: buddy queue pages=2 aligned=1" in banner) == (variant != "base" and image is not None)
             if variant in ("control", "eager", "rr"):
                 plus_checks.control(send, variant)
             elif variant == "selftest":
+                assert re.search(rb"BUDDY_PASS pages=1024 fragmented=512 largest=(512|1024) restored=1", banner)
+                assert f"BUDDY_CONCURRENCY_PASS harts={harts} pages={(1<<harts)-1}".encode() in banner
                 assert b"COW_ROLLBACK_PASS table_oom=1 split_oom=1 last_owner=1" in banner
                 assert b"MEMORY_SELFTEST_PASS" in banner
                 assert f"MMAP_CONCURRENCY_PASS harts={harts}".encode() in banner

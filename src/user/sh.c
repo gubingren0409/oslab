@@ -145,8 +145,9 @@ int builtin(int n, char **v)
         return stdout("\n", 1) == 1 ? 0 : -1;
     }
     if (!strncmp(cmd, "free", 5)) {
-        fprintf(STDOUT, "free pages: kernel=%d user=%d bytes/page=4096\n",
-                (int)syscall(SYS_vmstat, VM_FREE_KERNEL), (int)syscall(SYS_vmstat, VM_FREE_USER));
+        fprintf(STDOUT, "free pages: kernel=%d user=%d bytes/page=4096 largest_kernel_block=%d\n",
+                (int)syscall(SYS_vmstat, VM_FREE_KERNEL), (int)syscall(SYS_vmstat, VM_FREE_USER),
+                (int)syscall(SYS_vmstat, VM_LARGEST_KERNEL));
         return 0;
     }
     if (!strncmp(cmd, "pwd", 4)) {

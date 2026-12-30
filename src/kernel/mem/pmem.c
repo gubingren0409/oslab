@@ -47,6 +47,12 @@ static void region_init(alloc_region_t *region, uint64 begin, uint64 end, char *
     region->allocable = 0;
     region->list_head.next = NULL;
     spinlock_init(&region->lk, name);
+#ifdef OSLAB_PLUS
+    if (region == &kern_region) {
+        buddy_init(region);
+        return;
+    }
+#endif
     uint8 *bits = region == &kern_region ? kern_allocated : user_allocated;
     uint64 pages = (end - begin) / PGSIZE;
     uint64 capacity = region == &kern_region ? KERN_PAGES : sizeof(user_allocated) * 8;
@@ -110,6 +116,10 @@ void pmem_stat(uint32 *kernel_pages,uint32 *user_pages)
 // 内存耗尽是可恢复的运行时条件，返回NULL。
 void *pmem_alloc(bool in_kernel)
 {
+#ifdef OSLAB_PLUS
+    if (in_kernel)
+        return pmem_alloc_order(0);
+#endif
     alloc_region_t *region = in_kernel ? &kern_region : &user_region;
     page_node_t *page;
 
@@ -143,6 +153,12 @@ void *pmem_alloc(bool in_kernel)
 // 失败则panic锁死
 void pmem_free(uint64 page, bool in_kernel)
 {
+#ifdef OSLAB_PLUS
+    if (in_kernel) {
+        pmem_free_order(page, 0);
+        return;
+    }
+#endif
     alloc_region_t *region = in_kernel ? &kern_region : &user_region;
 
     if (page % PGSIZE != 0)
