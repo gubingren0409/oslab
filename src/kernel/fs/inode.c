@@ -21,7 +21,7 @@ void inode_rw(inode_t *ip, bool write)
 }
 inode_t *inode_get(uint32 num)
 {
-    if (num >= sb.total_inodes) return NULL;
+    if (num >= sb.total_inodes && !vfs_readonly(num)) return NULL;
     inode_t *free = NULL;
     spinlock_acquire(&cache_lock);
     for (int i = 0; i < N_INODE; i++) {
@@ -49,7 +49,15 @@ void inode_lock(inode_t *ip)
 {
     assert(ip && ip->ref, "inode_lock: ref");
     sleeplock_acquire(&ip->slk);
-    if (!ip->valid_info) { inode_rw(ip, false); ip->valid_info = true; }
+    if (!ip->valid_info) {
+#ifdef OSLAB_FAT
+        if (vfs_readonly(ip->inode_num))
+            vfs_load(ip);
+        else
+#endif
+            inode_rw(ip, false);
+        ip->valid_info = true;
+    }
 }
 void inode_unlock(inode_t *ip) { sleeplock_release(&ip->slk); }
 inode_t *inode_create(uint16 type, uint16 major, uint16 minor)
@@ -169,6 +177,10 @@ uint32 inode_read_data(inode_t *ip, uint32 off, uint32 len, void *dst, bool user
     assert(sleeplock_holding(&ip->slk), "inode_read: lock");
     if (off >= ip->disk_info.size) return 0;
     if (len > ip->disk_info.size - off) len = ip->disk_info.size - off;
+#ifdef OSLAB_FAT
+    if (vfs_readonly(ip->inode_num))
+        return vfs_read(ip, off, len, dst, user);
+#endif
     uint32 done = 0;
     while (done < len) {
         uint32 block = locate(ip, (off + done) / BLOCK_SIZE, false);
@@ -188,6 +200,7 @@ uint32 inode_read_data(inode_t *ip, uint32 off, uint32 len, void *dst, bool user
 uint32 inode_write_data(inode_t *ip, uint32 off, uint32 len, void *src, bool user)
 {
     assert(sleeplock_holding(&ip->slk), "inode_write: lock");
+    if (vfs_readonly(ip->inode_num)) return -1;
     if (off > ip->disk_info.size || (uint64)off + len > INODE_MAX_SIZE) return -1;
     if (!len) return 0;
     void *temp = user ? pmem_alloc(true) : NULL;

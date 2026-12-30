@@ -58,6 +58,9 @@ void fs_init()
     dentry_init();
     file_init();
     device_init();
+#ifdef OSLAB_FAT
+    vfs_init();
+#endif
 #if FS_TEST
     kernel_fs_test();
 #endif

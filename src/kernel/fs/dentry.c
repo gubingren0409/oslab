@@ -15,7 +15,11 @@ static bool valid_name(char *name)
 uint32 dentry_search(inode_t *ip, char *name)
 {
     assert(sleeplock_holding(&ip->slk), "dentry_search: lock");
-    if (ip->disk_info.type != INODE_TYPE_DIR || !valid_name(name) || !ip->disk_info.index[0]) return INVALID_INODE_NUM;
+    if (ip->disk_info.type != INODE_TYPE_DIR || !valid_name(name)) return INVALID_INODE_NUM;
+#ifdef OSLAB_FAT
+    if (vfs_readonly(ip->inode_num)) return vfs_lookup(ip, name);
+#endif
+    if (!ip->disk_info.index[0]) return INVALID_INODE_NUM;
     buffer_t *b = buffer_get(ip->disk_info.index[0]);
     if (!b) return INVALID_INODE_NUM;
     uint32 result = INVALID_INODE_NUM;
@@ -28,7 +32,7 @@ uint32 dentry_search(inode_t *ip, char *name)
 uint32 dentry_create(inode_t *ip, uint32 num, char *name)
 {
     assert(sleeplock_holding(&ip->slk), "dentry_create: lock");
-    if (ip->disk_info.type != INODE_TYPE_DIR || !valid_name(name) ||
+    if (vfs_readonly(ip->inode_num) || ip->disk_info.type != INODE_TYPE_DIR || !valid_name(name) ||
         dentry_search(ip,name) != INVALID_INODE_NUM || ip->disk_info.size >= BLOCK_SIZE) return -1;
     if (!ip->disk_info.index[0]) {
         uint32 block=bitmap_alloc_block();
@@ -102,7 +106,11 @@ static inode_t *walk(char *path,char *name,bool parent)
         if (ip->disk_info.type!=INODE_TYPE_DIR || !ip->disk_info.nlink) {
             inode_unlock(ip); inode_put(ip); return NULL;
         }
-        if (parent && !*path) { inode_unlock(ip); return ip; }
+        if (parent && !*path) {
+            inode_unlock(ip);
+            if (vfs_readonly(ip->inode_num)) { inode_put(ip); return NULL; }
+            return ip;
+        }
         uint32 num=dentry_search(ip,name);
         inode_t *next= num!=INVALID_INODE_NUM ? inode_get(num) : NULL;
         inode_unlock(ip); inode_put(ip); ip=next;
@@ -115,7 +123,11 @@ inode_t *path_to_parent_inode(char *path,char *name) { return walk(path,name,tru
 uint32 dentry_search_2(inode_t *ip, uint32 num, char *name)
 {
     assert(sleeplock_holding(&ip->slk),"dentry_search_2: lock");
-    if (ip->disk_info.type!=INODE_TYPE_DIR || !ip->disk_info.index[0]) return -1;
+    if (ip->disk_info.type!=INODE_TYPE_DIR) return -1;
+#ifdef OSLAB_FAT
+    if (vfs_readonly(ip->inode_num)) return vfs_name(ip, num, name);
+#endif
+    if (!ip->disk_info.index[0]) return -1;
     buffer_t *b=buffer_get(ip->disk_info.index[0]);
     if (!b) return -1;
     uint32 result=(uint32)-1;
@@ -133,6 +145,9 @@ uint32 dentry_transmit(inode_t *ip, uint64 dst, uint32 len, bool user)
 {
     assert(sleeplock_holding(&ip->slk),"dentry_transmit: lock");
     if (ip->disk_info.type!=INODE_TYPE_DIR) return -1;
+#ifdef OSLAB_FAT
+    if (vfs_readonly(ip->inode_num)) return vfs_entries(ip, dst, len, user);
+#endif
     if (!ip->disk_info.index[0]) return 0;
     buffer_t *b=buffer_get(ip->disk_info.index[0]);
     if (!b) return -1;
@@ -222,7 +237,7 @@ uint32 path_link(char *oldpath, char *newpath)
     inode_t *ip=path_to_inode(oldpath), *parent=path_to_parent_inode(newpath,name);
     if (!ip || !parent || special_name(name)) goto done;
     inode_lock(ip);
-    if (ip->disk_info.type==INODE_TYPE_DIR || ip->disk_info.nlink<=0 || ip->disk_info.nlink==32767) {
+    if (vfs_readonly(ip->inode_num) || ip->disk_info.type==INODE_TYPE_DIR || ip->disk_info.nlink<=0 || ip->disk_info.nlink==32767) {
         inode_unlock(ip); goto done;
     }
     inode_lock(parent);
@@ -243,7 +258,7 @@ uint32 path_unlink(char *path)
     if (!parent || special_name(name)) goto done;
     inode_lock(parent);
     uint32 num=dentry_search(parent,name);
-    if (num==INVALID_INODE_NUM || num==ROOT_INODE || num==parent->inode_num || !(ip=inode_get(num))) {
+    if (num==INVALID_INODE_NUM || num==ROOT_INODE || vfs_readonly(num) || num==parent->inode_num || !(ip=inode_get(num))) {
         inode_unlock(parent); goto done;
     }
     inode_lock(ip);

@@ -65,6 +65,8 @@ file_t *file_open(char *path, uint32 mode)
         (ip->disk_info.type==INODE_TYPE_DIR && !(mode&FILE_OPEN_WRITE)) ||
         (ip->disk_info.type==INODE_TYPE_DIVICE && device_open_check(ip->disk_info.major,mode));
 #ifdef OSLAB_PLUS
+    if (vfs_readonly(ip->inode_num) && (mode & (FILE_OPEN_WRITE | FILE_OPEN_CREATE)))
+        ok = false;
     if (modify && ip->disk_info.type != INODE_TYPE_DATA)
         ok = false;
     if (ok && (mode & FILE_OPEN_TRUNC))

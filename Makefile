@@ -119,7 +119,13 @@ USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
 ifeq ($(TEST),shell)
 USER_PROGRAMS += sh
 ifeq ($(PLUS),1)
-USER_PROGRAMS += cowtest ps schedtest pipetest wc grep maptest iotest demo ktest crc32
+USER_PROGRAMS += cowtest ps schedtest pipetest wc grep maptest iotest demo ktest crc32 fattest
+CFLAGS += -DOSLAB_FAT
+MKFS_FLAGS = -DOSLAB_FAT
+$(TARGET)/fat.img: tools/mkfat12.py $(TARGET)/packed/ps.elf
+	python3 -B $< $(TARGET)/packed/ps.elf $@
+$(TARGET)/kernel/fs/fatblob.o: src/kernel/fs/fatblob.S $(TARGET)/fat.img | $(TARGET)
+	$(CC) $(CFLAGS) -DFAT_IMAGE=\"$(TARGET)/fat.img\" -c -o $@ $<
 endif
 endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))
@@ -186,7 +192,7 @@ disk: $(TARGET)/mkfs $(DISK_PROGRAMS) | $(TARGET)
 	@test -e "$(DISKIMG)" || $(TARGET)/mkfs "$(DISKIMG)" 1310720 65536 $(DISK_PROGRAMS)
 endif
 $(TARGET)/mkfs: src/mkfs/mkfs.c src/mkfs/mkfs.h | $(TARGET)
-	gcc -std=gnu17 -Wall -Wextra -Werror -O2 -D_FILE_OFFSET_BITS=64 $< -o $@
+	gcc $(MKFS_FLAGS) -std=gnu17 -Wall -Wextra -Werror -O2 -D_FILE_OFFSET_BITS=64 $< -o $@
 
 # 调试相关配置
 GDBPORT = $(shell expr `id -u` % 5000 + 25000)  # 动态计算GDB端口号
@@ -313,6 +319,7 @@ check:
 .PHONY: check-plus
 check-plus:
 	python3 -B tools/check-ramdisk.py --plus
+	python3 -B tools/test-fat.py
 	python3 -B tools/test-fs.py lab9-ram --plus
 	python3 -B tools/test-fs.py lab9 --plus
 	python3 -B tools/test-shell.py --plus --ramdisk

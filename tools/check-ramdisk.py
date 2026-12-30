@@ -43,6 +43,13 @@ def check(platform, test, plus):
         report = {"sha256": hashlib.sha256(image).hexdigest(), "file_size": len(image)}
     base = syms["_entry"]
     assert image[start-base:end-base] == template
+    if plus and test == "shell":
+        fat = (folder / "fat.img").read_bytes()
+        assert len(fat) == 128*1024
+        assert image[syms["fat_disk_begin"]-base:syms["fat_disk_end"]-base] == fat
+        report.update(fat_sha256=hashlib.sha256(fat).hexdigest(), fat_bytes=len(fat))
+    else:
+        assert "fat_disk_begin" not in syms
     report.update(entry=hex(base), disk_bytes=len(template), crc32=f"{zlib.crc32(image):08x}",
                   storage_driver=False, template_sha256=hashlib.sha256(template).hexdigest())
     (folder / "ramdisk-audit.json").write_text(json.dumps(report, indent=2) + "\n")

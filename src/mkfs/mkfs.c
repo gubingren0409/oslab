@@ -105,6 +105,16 @@ static void populate(void)
         for (int j=0;j<(file==1?200:500);j++) append(&ip,alphabet,sizeof(alphabet));
         write_inode(file,&ip);
     }
+#ifdef OSLAB_FAT
+    unsigned num = alloc_bit(sb.inode_bitmap_firstblock, next_inode++);
+    inode_disk_t dir = {.type=1, .major=1, .minor=1, .nlink=1};
+    dentry_t dots[2] = {{.name=".", .inode_num=num}, {.name="..", .inode_num=0}};
+    dentry_t link = {.name="fat", .inode_num=num};
+    append(&dir, dots, sizeof(dots));
+    write_inode(num, &dir);
+    append(&root, &link, sizeof(link));
+    write_inode(0, &root);
+#endif
 }
 int main(int argc, char **argv)
 {

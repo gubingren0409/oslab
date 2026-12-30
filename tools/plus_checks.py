@@ -14,13 +14,14 @@ def demo(body):
         rb"COW_PASS nested=3 independent=1 last_owner=1 pages_restored=128",
         rb"map bytes=13000 reserved=4 resident=2 zero_tail=1",
         rb"MAP_PASS private=1 split=1 close_unlink=1 same_inode=1",
-        rb"cpu q0=1 q1=2 q2=[4-9]\d* runs=[4-9]\d* demotions=2",
+        rb"cpu q0=1 q1=2 q2=(?:[4-9]|[1-9]\d+) runs=(?:[4-9]|[1-9]\d+) demotions=2",
         rb"wake level=[012] promotions=[1-9]\d*",
         rb"MLFQ_PASS workers=5 boosts=\d+ restored=1",
         rb"PIPE_PASS records=192 bytes=14016 eof=1 close=1 restored=1",
         rb"IO_PASS writers=2 records=48 bytes=49152 truncate=3 links=2",
         rb"KTHREAD_PASS workers=4 rounds=8 offset=4 child=91 restored=1",
-        rb"DEMO_PASS checks=6 user_pages_restored=1",
+        rb"FAT_PASS bytes=9001 map=3 readonly=1 dotdot=1",
+        rb"DEMO_PASS checks=7 user_pages_restored=1",
     )
     pos = 0
     for marker in checks:
@@ -30,8 +31,31 @@ def demo(body):
     assert body.endswith(b"exit 0\n"), body
 
 
+def fat(send):
+    assert send(b"ls /fat", b"PS.ELF") == b".\n..\nDOCS\nWELCOME.TXT\nZERO.TXT\nPS.ELF\n"
+    assert send(b"cat /fat/welcome.txt", b"FAT12") == b"ECNU OSLab: read-only FAT12\n"
+    assert send(b"cat /fat/docs/note.txt|wc", b"2 8 44") == b"2 8 44\n"
+    text = (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ"*347)[:9001]
+    crc = f"{zlib.crc32(text):08x}  /fat/docs/chain.txt\n".encode()
+    assert send(b"crc32 /fat/docs/chain.txt", crc) == crc + b"exit 0\n"
+    tasks = send(b"/fat/ps.elf", b"PID STATE Q TICKS RUNS NAME")
+    assert re.search(rb"^\d+ run [012] \d+ \d+ ps\.elf\nexit 0\n$", tasks, re.M), tasks
+    send(b"cd /fat/docs")
+    assert send(b"pwd", b"/fat") == b"/fat/DOCS\n"
+    assert send(b"ls", b"CHAIN.TXT") == b".\n..\nNOTE.TXT\nCHAIN.TXT\n"
+    send(b"echo bad >note.txt", b"redirect failed")
+    send(b"cat note.txt >/notes/fat.copy")
+    assert send(b"cat /notes/fat.copy", b"read from") == b"read from FAT12\nwrite to the lab filesystem\n"
+    send(b"rm /notes/fat.copy")
+    send(b"cd ..")
+    assert send(b"pwd", b"/fat") == b"/fat\n"
+    send(b"cd ..")
+    assert send(b"pwd", b"/") == b"/\n"
+
+
 def first(send, stress):
     demo(send(b"demo", b"DEMO_PASS"))
+    fat(send)
     observed = send(b"maptest check", b"MAP_POOL_PASS regions=256 rollback=126")
     assert re.findall(rb"user exception: (.+)", observed) == [b"store/AMO page fault"], observed
     assert b"MAP_RO_FAULT_PASS\n" in observed and observed.endswith(b"same_inode=1\nexit 0\n")
@@ -49,7 +73,7 @@ def first(send, stress):
     assert b"zombie" not in snapshot
     assert send(b"cat abcd.txt|cat|cat|wc", b"13000") == b"0 1 13000\n"
     assert send(b"cat ABCD.txt | grep ZAB | wc", b"5200") == b"0 1 5200\n"
-    assert send(b"ls | grep test | wc", b"10 10 76") == b"10 10 76\n"
+    assert send(b"ls | grep test | wc", b"11 11 84") == b"11 11 84\n"
     expected = b"".join(f"{zlib.crc32(data):08x}  {name}\n".encode()
                         for name, data in [("ABCD.txt", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ"*200),
                                            ("abcd.txt", b"abcdefghijklmnopqrstuvwxyz"*500)])
@@ -100,7 +124,8 @@ def control(send, mode):
     if mode == "plus":
         return
     for cmd, marker in [(b"pipetest", b"PIPE_PASS"), (b"maptest check", b"MAP_POOL_PASS"),
-                        (b"iotest", b"IO_PASS"), (b"ktest", b"KTHREAD_PASS")]:
+                        (b"iotest", b"IO_PASS"), (b"ktest", b"KTHREAD_PASS"),
+                        (b"fattest", b"FAT_PASS")]:
         result = send(cmd, marker)
         assert result.endswith(b"exit 0\n") and b"_FAIL" not in result
 
@@ -121,9 +146,12 @@ def compare(harts, matrix):
     # The two kernels run identical packed ELFs, not different test versions.
     target = matrix["plus"]
     a = (target / "template.img").read_bytes()
-    report = dict(harts=harts, template_sha256=hashlib.sha256(a).hexdigest())
+    fat_img = (target / "fat.img").read_bytes()
+    report = dict(harts=harts, template_sha256=hashlib.sha256(a).hexdigest(),
+                  fat_sha256=hashlib.sha256(fat_img).hexdigest())
     for mode, path in matrix.items():
         assert (path / "template.img").read_bytes() == a, mode
+        assert (path / "fat.img").read_bytes() == fat_img, mode
         raw = (path / "first.log").read_bytes()
         # Only compare the first two foreground programs after boot. Subsequent
         # nested demo and stress runs have a different set of live processes.

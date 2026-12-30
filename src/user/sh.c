@@ -132,7 +132,7 @@ int builtin(int n, char **v)
                 "write FILE 'text' (empty file) | append FILE 'text' | ln SRC DST | rm PATH\n"
                 "PATH [ARGS...] runs an ELF, e.g. /test_1 hello | exit\n");
 #ifdef OSLAB_PLUS
-        fprintf(STDOUT, "echo, ps, wc, grep TEXT, free, cowtest, schedtest, pipetest, maptest, iotest, ktest, crc32, demo\n"
+        fprintf(STDOUT, "echo, ps, wc, grep TEXT, free, cowtest, schedtest, pipetest, maptest, iotest, ktest, crc32, fattest, demo\n"
                 "up to 4 stages   cat ABCD.txt | wc   ls | grep test > names\n"
                 "input <   replace >   append >>   quote literal operators\n");
 #endif

@@ -37,6 +37,18 @@ bool fs_ready(void);
 buffer_t *buffer_handle(uint64 handle);
 void buffer_release_owned(void);
 void inode_init(void);
+#ifdef OSLAB_FAT
+void vfs_init(void);
+bool vfs_readonly(uint32 num);
+void vfs_load(inode_t *ip);
+uint32 vfs_read(inode_t *ip, uint32 offset, uint32 len, void *dst, bool user);
+uint32 vfs_lookup(inode_t *ip, char *name);
+uint32 vfs_name(inode_t *parent, uint32 child, char *name);
+uint32 vfs_entries(inode_t *ip, uint64 dst, uint32 len, bool user);
+#else
+static inline bool vfs_readonly(uint32 num) { (void)num; return false; }
+#endif
+
 void inode_rw(inode_t *ip, bool write);
 inode_t *inode_get(uint32 inode_num);
 inode_t *inode_create(uint16 type, uint16 major, uint16 minor);

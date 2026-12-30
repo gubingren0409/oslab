@@ -68,6 +68,7 @@ def boot(image, harts, cold, variant="base"):
             assert sorted(re.findall(rb"cpu (\d+) is booting with OpenSBI!", banner)) == [
                 str(i).encode() for i in range(harts)]
             assert (b"RAMDISK: volatile" in banner) == (image is None), banner
+            assert (b"VFS: /fat FAT12 read-only nodes=7\n" in banner) == (variant != "base"), banner
             if variant in ("control", "eager", "rr"):
                 plus_checks.control(send, variant)
             elif variant == "selftest":
