@@ -4,24 +4,24 @@ owns:
 - src/kernel/boot/start.c
 - src/kernel/main.c
 state:
-  CPU_stack: 每hart 4096字节的早期栈数组，整体16字节对齐；有效hart ID为0..NCPU-1，当前NCPU为2。
+  CPU_stack: 每hart 4096字节的早期栈数组，整体16字节对齐；QEMU 双核使用 0、1，VF2 使用物理编号 1 至 4，数组保留 5 个槽。
   init_state: 0表示共享状态未初始化，1表示CAS选出的启动hart正在初始化，2表示已通过内存屏障发布完成；其他hart在使用共享状态前等待2。
   firmware_handoff: OpenSBI以S-mode进入_entry，a0为hart ID，a1为DTB地址或HSM opaque；本内核不解析a1。
 rules:
 - 共享模块只由CAS选出的首个启动hart初始化一次；所有有效hart都安装自己的页表和trap环境。
 - M-mode CSR、PMP、异常委派和CLINT由OpenSBI管理；内核不得直接配置或访问这些机器态资源。
-- OpenSBI可首先交付hart0或hart1；启动hart通过SBI HSM启动其余有效hart，HSM返回错误属于不可继续的启动失败。
+- 固件可交付任一有效启动 hart；启动hart通过SBI HSM启动其余有效hart，HSM返回错误属于不可继续的启动失败。
 functions:
   _entry:
     pre:
-    - OpenSBI在0x80200000以S-mode进入，a0中的hart ID位于0..NCPU-1。
+    - 从 QEMU 0x80200000 或 VF2 0x40200000 以 S-mode 进入，a0中的hart ID位于FIRST_HART..NCPU-1。
     effects:
-    - 以a0选择CPU_stack中的4096字节槽并把sp设置为该槽顶端，保持a0作为start的hartid参数。
+    - 首次进入清零 BSS 并记录 boot_hartid。HSM 经 _entry_secondary 跳过清零。两条路径均以 a0 选择 CPU_stack中的4096字节槽并把sp设置为该槽顶端，保持a0作为start的hartid参数。
     post:
     - 当前hart使用独立早期栈调用start(hartid)；若start意外返回则停在wfi循环。
   void start(uint64 hartid):
     pre:
-    - 由_entry在S-mode调用，hartid来自OpenSBI且位于0..NCPU-1。
+    - 由_entry在S-mode调用，hartid来自OpenSBI且位于FIRST_HART..NCPU-1。
     effects:
     - 将satp清零并执行sfence.vma，把hartid写入tp，然后调用main。
     post:

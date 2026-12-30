@@ -161,3 +161,11 @@ $(ELFKernel): $(KernelOBJ) $(KERNEL_LD) | $(TARGET)
 # 清理目标：删除输出目录
 clean:
 	rm -rf target
+
+.PHONY: print-target
+print-target:
+	@echo $(TARGET)
+
+.PHONY: check
+check:
+	python3 tools/test-labs.py lab5

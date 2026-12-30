@@ -28,7 +28,7 @@ functions:
     - 由 user_vector 切换到内核页表后进入；当前进程已经完整发布，tf 指向其 trapframe，SSTATUS.SPP 为零且 SSTATUS.SIE 关闭。
     effects:
     - 立即把 stvec 重设为 kernel_vector，读取 scause、stval、sepc，并把发生 trap 的用户 PC 保存到 tf->epc。
-    - 对 8 号 U-mode ecall 先令 tf->epc=sepc+4，再按 tf->a7 分派；SYS_helloworld 输出固定消息并返回 0，未知调用号返回 -1。
+    - 对 8 号 U-mode ecall 先令 tf->epc=sepc+4，再按 tf->a7 分派；通过 syscall.c 分发表处理 0 至 7 号调用，未知调用号返回 -1。
     - 对 5 号时钟中断调用 timer_interrupt_handler，对 9 号外部中断调用 external_interrupt_handler；处理完成后调用 trap_user_return。
     - 对其他用户异常输出 scause、sepc、stval 诊断，撤下当前进程并让本 hart 留在可处理中断的内核 wfi 循环，不触发 kernel panic。
     post:

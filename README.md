@@ -3,7 +3,19 @@
 - 学生：谷秉仁
 - 实验分支：`lab-5`
 - 课程框架：`course/lab5@4a0f4b72`
-- 当前状态：VMware 双平台构建、QEMU 回归及 VF2 启动 hart 1～4 四核实板验收已通过。
+- 完成状态  QEMU 已复核，VF2 镜像已构建。实板记录对应下文注明的历史版本。
+
+## 验收入口
+
+以下命令从 Ubuntu 中的 `lab-5` 根目录执行。整体验收从主分支运行 `python3 verify.py 5`，结果保存在自动创建的独立目录。
+
+在本分支执行 `make check`，会构建双核自测内核，核对 hello、用户复制、动态内存与 mmap。用户程序打印 `LAB5_PASS` 后，测试还会等待两个 hart 各自的时钟事件、20 个共享 tick，并向串口输入 `A` 检查 IRQ10。编译实板自测使用 `make -j4 build PLATFORM=vf2 TEST=lab5 SELFTEST=1`。
+
+### 实板记录的版本
+
+[直接启动](docs/validation/serial/lab5-direct.txt)和 HSM 选择 [hart 2](docs/validation/serial/lab5-hart2.txt)、[hart 3](docs/validation/serial/lab5-hart3.txt)、[hart 4](docs/validation/serial/lab5-hart4.txt)共 4 份串口原文来自 `0180c8ef`。在原虚拟机复编该版本后，镜像 SHA-256 与[存档](docs/validation/vf2-results.json)一致。此后的复位处理和测试程序有修改。当前副本已做 QEMU 回归与 VF2 镜像检查，最新二进制尚未重新上板。
+
+[课程任务原文](https://gitee.com/christinaaa/ecnu-oslab-2026-task/blob/lab5/README.md) · [本阶段设计约定](spec/design.yaml)。
 
 ## 实验要求
 
@@ -19,8 +31,8 @@ mmap 节点池与区间管理、独立用户地址空间复制和销毁，以及
 
 沿用 VMware Ubuntu 22.04.5、riscv64-linux-gnu-gcc 11.4、Binutils 2.38、
 QEMU 5.1、OpenSBI 0.7 和 GDB multiarch 12.1。
-Windows `E:\oslab\oslab` 与 Ubuntu `/home/oslab/lab/oslab` 是同一份共享源码。
-代码编辑在宿主机完成，编译、QEMU 和调试只在 VMware 中执行。
+最终复核直接在虚拟机 ext4 文件系统的独立分支副本中完成。
+下文从本分支根目录开始。
 
 ## 实现说明
 
@@ -57,7 +69,6 @@ timebase 4MHz，100ms interval 为 400000；叶项预置 A/D，非叶只带 V。
 在 VMware 中执行：
 
 ```bash
-cd /home/oslab/lab/oslab
 make clean
 make -j2 build
 python3 tools/test-labs.py lab5
@@ -68,7 +79,7 @@ make debug
 ```
 
 `make run PLATFORM=vf2` 和 `make debug PLATFORM=vf2` 应拒绝执行并提示使用 U-Boot
-booti。禁止用 QEMU 运行 VF2 镜像。实板加载步骤见 docs/visionfive2-porting.md。
+booti。禁止用 QEMU 运行 VF2 镜像。主分支的 docs/board.md 说明当前准备步骤。原移植过程见[历史移植记录](docs/visionfive2-porting.md)。
 
 ## 测试覆盖与当前结果
 
@@ -88,7 +99,7 @@ VF2 使用串口传输镜像并核对 SHA-256；U-Boot 每次加载后检查字�
 四核均收到定时器中断；20 个共享 tick 的 time 差为 8015375，interval=400000。
 输入 A 得到 UART_SELFTEST_PASS irq=32 hart=4，确认 Sv39 下串口接收和 PLIC 正常。
 
-记录位于 E:\oslab\board-setup\logs\lab5-direct.log 和 lab5-direct.json。
+日志原文见[串口记录](docs/validation/serial)。
 另通过仅用于验收的 HSM 加载器，分别选择 hart2、3、4 作为内核启动 hart。
 三种情况均通过 LAB5_PASS、并发 mmap 节点池、四核 timer、共享 tick 与 UART 检查。
 结合直接 booti 的 hart1，共 4 次实板运行覆盖所有有效启动 hart；
@@ -96,7 +107,7 @@ VF2 使用串口传输镜像并核对 SHA-256；U-Boot 每次加载后检查字�
 结构化结果与镜像校验值见 docs/validation/vf2-results.json。
 此前镜像在 SBI SRST 冷重启时遇到固件 PMIC 读取失败，该问题与实验功能结果分别记录。
 
-## 软件重启补充
+## 软件重启补充（此前专项实验）
 
 已加入 VF2 专用的 I²C5/PMIC 恢复路径，正常运行和 panic 循环均接受串口 Ctrl+R。
 Lab5 正式与 SELFTEST 镜像已重新构建，原 VMware 环境双核 QEMU SELFTEST 通过。

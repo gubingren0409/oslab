@@ -38,7 +38,7 @@ void timer_create(void)
 }
 
 // 时钟滴答: 更新共享的滴答计数
-// 多核情况下只允许CPU-0调用, 否则ticks会涨得比时钟还快
+// OpenSBI 选择的启动 hart 推进共享 ticks，其他 hart 只重置本地时钟。
 void timer_update(void)
 {
     if (mycpuid() != boot_hartid)

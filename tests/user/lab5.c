@@ -19,6 +19,7 @@ __attribute__((section(".text.entry"), noreturn)) int main(void)
     stack[0] = 7;
     stack[PAGE * 4 - 1] = 9;
     CHECK(stack[0] == 7 && stack[PAGE * 4 - 1] == 9);
+    CHECK(syscall(SYS_helloworld) == 0);
     int values[5];
     CHECK(syscall(SYS_copyout, values) == 5);
     CHECK(values[0] == 1 && values[4] == 5);

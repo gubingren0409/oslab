@@ -11,6 +11,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("prefix", type=pathlib.Path,
                     help="artifact path without .elf/.bin")
 prefix = parser.parse_args().prefix
+if not __debug__:
+    parser.error('image checks require Python without -O')
 elf = prefix.with_suffix(".elf").read_bytes()
 image = prefix.with_suffix(".bin").read_bytes()
 assert elf[:6] == b"\x7fELF\x02\x01", "Expected little-endian ELF64"
