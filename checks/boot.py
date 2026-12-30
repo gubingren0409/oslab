@@ -40,19 +40,26 @@ def check(lab, src, out):
                     3: b"UART\n", 4: b"proczero: hello world!",
                     5: b"Lab5: syscall/copy ready", 6: b"parent: child exit status=1234",
                     7: b"LAB7_PASS", 8: b"LAB8_USER_READY", 9: b"LAB9_PASS"}[lab]
-            sent = False
+            dialog = ()
+            if lab == 3:
+                dialog = ((b"", b"UART\n"),)
+            elif lab == 9:
+                # Avoid echoing later lines over the running course program.
+                dialog = ((b"INPUT: \0", b"hello\n"), (b"Q1: ", b"Hello\n"),
+                          (b"Q2: ", b"Guess who I am\n"), (b"Q3: ", b"How many free memory left\n"),
+                          (b"Q4: ", b"Good job\n"))
             deadline = time.monotonic() + 100
             while time.monotonic() < deadline and vm.poll() is None:
                 data = log.read_bytes().replace(b"\r", b"")
                 if b"panic" in data or b"_FAIL" in data:
                     break
                 if data.count(b"is booting") == 2:
-                    if (lab == 3 or (lab == 9 and b"INPUT:" in data)) and not sent:
-                        time.sleep(.1)
-                        vm.stdin.write(b"UART\n" if lab == 3 else
-                                       b"hello\nHello\nGuess who I am\nHow many free memory left\nGood job\n")
+                    if dialog and dialog[0][0] in data:
+                        if lab == 3:
+                            time.sleep(.1)
+                        vm.stdin.write(dialog[0][1])
                         vm.stdin.flush()
-                        sent = True
+                        dialog = dialog[1:]
                     if done in data and (lab != 4 or data.count(done) == 2):
                         time.sleep(.25)
                         break
@@ -67,5 +74,6 @@ def check(lab, src, out):
     if lab == 4:
         assert data.count(done) == 2, log
     if lab == 9:
+        assert not dialog and b"OUTPUT: \0hello\nERROR: hello\n" in data, log
         assert all(b"COURSE_TEST_%d_PASS" % i in data for i in range(1, 5)), log
     print(f"PASS Lab{lab} default, GDB main=0x{main:x}, two harts, {done!r}", flush=True)
