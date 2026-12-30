@@ -303,6 +303,14 @@ clean:
 check:
 	python3 tools/test-fs.py lab9
 
+.PHONY: check-plus
+check-plus:
+	python3 -B tools/check-ramdisk.py --plus
+	python3 -B tools/test-fs.py lab9-ram --plus
+	python3 -B tools/test-fs.py lab9 --plus
+	python3 -B tools/test-shell.py --plus --ramdisk
+	python3 -B tools/test-shell.py --plus
+
 .PHONY: check-demo
 check-demo:
 	python3 tools/check-ramdisk.py

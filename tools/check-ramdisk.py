@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build the read/write RAM demo and check the exact boot payload without any device."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -10,8 +11,10 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def check(platform, test):
+def check(platform, test, plus):
     opts = [f"PLATFORM={platform}", "RAMDISK=1", f"TEST={test}"]
+    if plus:
+        opts.append("PLUS=1")
     sp.run(["make", "-s", "-j4", "build", *opts], cwd=ROOT, check=True)
     folder = ROOT / sp.check_output(["make", "-s", "print-target", *opts], cwd=ROOT, text=True).strip()
     prefix = folder / "kernel" / ("kernel-" + platform)
@@ -49,6 +52,9 @@ def check(platform, test):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("run without -O")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plus", action="store_true")
+    args = parser.parse_args()
     for board in ("qemu", "vf2"):
         for name in ("", "shell"):
-            check(board, name)
+            check(board, name, args.plus)

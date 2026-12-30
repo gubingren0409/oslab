@@ -9,10 +9,13 @@ import struct
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("image", type=pathlib.Path)
 parser.add_argument("--program-dir", type=pathlib.Path, required=True)
+parser.add_argument("--plus", action="store_true", help="audit the complete extension Shell image")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--fsprobe-only", action="store_true", help="only fsprobe ran, without the four course programs")
 mode.add_argument("--shell", action="store_true", help="audit test-shell.py's cold-boot image")
 args = parser.parse_args()
+if args.plus and not args.shell:
+    parser.error("--plus expects --shell")
 if not __debug__:
     parser.error("image checks require assertions enabled")
 assert args.image.is_file(), "Expected a regular image file"
@@ -119,6 +122,9 @@ programs = "test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe".spli
 expected_paths = {"/", "/dev", "/ABCD.txt", "/abcd.txt"}
 if args.shell:
     programs.append("sh")
+    if args.plus:
+        programs.extend("cowtest ps schedtest pipetest wc grep maptest iotest demo".split())
+        expected_paths.add("/notes/pipeline")
     expected_paths.update({"/notes", "/notes/after"})
 elif args.fsprobe_only:
     expected_paths.add("/persist.txt")
@@ -136,6 +142,8 @@ for name in programs:
 assert file_bytes(paths["/ABCD.txt"]) == b"ABCDEFGHIJKLMNOPQRSTUVWXYZ" * 200
 assert file_bytes(paths["/abcd.txt"]) == b"abcdefghijklmnopqrstuvwxyz" * 500
 if args.shell:
+    if args.plus:
+        assert file_bytes(paths["/notes/pipeline"]) == b"new\nappend\ncold\n"
     assert file_bytes(paths["/notes/after"]) == b"hello world\nnext\ncold\n"
 else:
     if not args.fsprobe_only:

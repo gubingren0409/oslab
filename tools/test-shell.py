@@ -12,8 +12,15 @@ CACHE = Path(os.getenv("OSLAB_FS_CACHE", Path.home() / ".cache/ecnu-oslab/lab789
 PROMPT = b"oslab$ "
 
 
-def boot(image, harts, cold):
+def boot(image, harts, cold, variant="base"):
     opts = ["TEST=shell", f"CPUNUM={harts}"]
+    if variant != "base":
+        import plus_checks
+        opts.append("PLUS=1")
+        if variant == "control":
+            opts += ["COW=0", "MLFQ=0"]
+        if variant == "selftest":
+            opts.append("SELFTEST=1")
     opts += ["RAMDISK=1"] if image is None else [f"DISKIMG={image}"]
     sp.run(["make", "-s", "-j4", "build", "disk", *opts],
            cwd=ROOT, check=True)
@@ -31,7 +38,7 @@ def boot(image, harts, cold):
 
         def until(end):
             nonlocal offset
-            deadline = time.monotonic() + 15
+            deadline = time.monotonic() + (45 if variant != "base" else 15)
             while time.monotonic() < deadline:
                 data = log.read_bytes()[offset:]
                 if b"panic" in data or vm.poll() is not None:
@@ -59,7 +66,12 @@ def boot(image, harts, cold):
             assert sorted(re.findall(rb"cpu (\d+) is booting with OpenSBI!", banner)) == [
                 str(i).encode() for i in range(harts)]
             assert (b"RAMDISK: volatile" in banner) == (image is None), banner
-            if not cold:
+            if variant == "control":
+                plus_checks.control(send)
+            elif variant == "selftest":
+                assert b"COW_ROLLBACK_PASS table_oom=1 split_oom=1 last_owner=1" in banner
+                assert b"MEMORY_SELFTEST_PASS" in banner
+            elif not cold:
                 send(b"help", b"cat FILE")
                 send(b"pwd", b"/\n")
                 send(b"ls", b"sh\n")
@@ -102,6 +114,8 @@ def boot(image, harts, cold):
                 send(b"/test_1", b"get 1 argument:", end=b"INPUT: \0")
                 full = b"k" * 126
                 assert send(full, b"exit 0") == b"OUTPUT: \0" + full + b"\nERROR: " + full + b"\nexit 0\n"
+                if variant == "plus":
+                    plus_checks.first(send, stress=image is None)
             elif image is None:
                 send(b"cd /notes", b"ERROR: cd failed")
                 send(b"pwd", b"/\n")
@@ -112,6 +126,8 @@ def boot(image, harts, cold):
                 send(b"cat after", b"hello world\nnext\n")
                 send(b"append after cold")
                 send(b"cat after", b"hello world\nnext\ncold\n")
+                if variant == "plus":
+                    plus_checks.cold(send)
             send(b"exit", end=b"shell exited\n")
         finally:
             if vm.poll() is None:
@@ -126,18 +142,27 @@ if __name__ == "__main__":
         raise SystemExit("run without -O")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ramdisk", action="store_true", help="check reset to an empty workspace")
-    ram = parser.parse_args().ramdisk
+    parser.add_argument("--plus", action="store_true", help="also verify the optional Lab9 extensions")
+    args = parser.parse_args()
+    variant = "plus" if args.plus else "base"
+    ram = args.ramdisk
     if not ram:
         CACHE.mkdir(parents=True, exist_ok=True)
     for harts in (1, 2):
         image = None if ram else CACHE / f"sh-{harts}-{time.time_ns()}.img"
-        target = boot(image, harts, False)
+        target = boot(image, harts, False, variant)
         if ram:
-            boot(None, harts, True)
+            boot(None, harts, True, variant)
+            if args.plus:
+                import plus_checks
+                control = boot(None, harts, False, "control")
+                plus_checks.compare(harts, target, control)
+                boot(None, harts, False, "selftest")
             print(f"PASS RAM shell {harts} harts, changes lost on reboot", flush=True)
             continue
-        boot(image, 3 - harts, True)
+        boot(image, 3 - harts, True, variant)
         audit = sp.check_output(["python3", "tools/check-fs-image.py", str(image),
-                                 "--program-dir", str(target / "user"), "--shell"], cwd=ROOT)
+                                 "--program-dir", str(target / ("packed" if args.plus else "user")),
+                                 "--shell"] + (["--plus"] if args.plus else []), cwd=ROOT)
         (target / "shell-audit.json").write_bytes(audit)
         print(f"PASS shell image {harts} -> {3-harts} harts and offline audit", flush=True)

@@ -10,8 +10,10 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = pathlib.Path(os.environ.get("OSLAB_FS_CACHE", str(pathlib.Path.home() / ".cache/ecnu-oslab/lab789")))
 
-def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"", fs_test=0, ram=False):
+def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"", fs_test=0, ram=False, plus=False):
     options = [f"TEST={test}", f"CPUNUM={harts}", f"NBUFFER={buffers}", f"FS_TEST={fs_test}"]
+    if plus:
+        options.append("PLUS=1")
     if ram:
         options.append("RAMDISK=1")
     if test == "lab8":
@@ -62,7 +64,10 @@ if __name__ == "__main__":
         raise SystemExit("test assertions require Python without -O")
     parser = argparse.ArgumentParser()
     parser.add_argument("lab", choices=["lab8", "lab8-full", "lab9", "lab9-ram", "lab9-default"])
+    parser.add_argument("--plus", action="store_true", help="also exercise the optional Lab9 kernel")
     args = parser.parse_args()
+    if args.plus and not args.lab.startswith("lab9"):
+        parser.error("--plus requires a Lab9 workload")
     CACHE.mkdir(parents=True,exist_ok=True)
     if args.lab == "lab8":
         for harts in (1, 2):
@@ -81,7 +86,7 @@ if __name__ == "__main__":
         ram = args.lab == "lab9-ram"
         test, buffers = ("lab9", 64) if args.lab == "lab9" else ("", 16384)
         for harts in (1, 2):
-            text,image=run(test,"LAB9_PASS",harts,buffers=buffers,timeout=300,ram=ram,
+            text,image=run(test,"LAB9_PASS",harts,buffers=buffers,timeout=300,ram=ram,plus=args.plus,
                 input_bytes=b"bad\x15helx\x7flo\rHello\nGuess who I am\nHow many free memory left\nGood job\n")
             for marker in ("COURSE_TEST_1_PASS","COURSE_TEST_2_PASS","COURSE_TEST_3_PASS","COURSE_TEST_4_PASS",
                            "LAB9_REMOVED_CWD_PASS","LAB9_EDGE_PASS","LAB9_ELF_PASS","LAB9_LAST_CLOSE_PASS rounds=8","LAB9_FS_PASS","Hi, I am gpt0!","Thanks for your kind words!"):
@@ -94,10 +99,12 @@ if __name__ == "__main__":
                 "store/AMO page fault", "load page fault"], text
             if ram:
                 continue  # No persistent device. test-shell.py --ramdisk checks a fresh boot.
-            run("lab9_persist","LAB9_COLD_PASS",3-harts,buffers=buffers,timeout=30,image=image)
+            run("lab9_persist","LAB9_COLD_PASS",3-harts,buffers=buffers,timeout=30,image=image,plus=args.plus)
             options=[f"TEST={test}",f"CPUNUM={harts}",f"NBUFFER={buffers}"]
+            if args.plus:
+                options.append("PLUS=1")
             target=ROOT/subprocess.check_output(["make","-s","print-target",*options],cwd=ROOT,text=True).strip()
             audit=subprocess.check_output(["python3","tools/check-fs-image.py",str(image),
-                "--program-dir",str(target/"user")],cwd=ROOT,text=True)
+                "--program-dir",str(target/("packed" if args.plus else "user"))],cwd=ROOT,text=True)
             (target/"image-audit.json").write_text(audit)
             print(f"PASS image audit, harts={harts}",flush=True)
