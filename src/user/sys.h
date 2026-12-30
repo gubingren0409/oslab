@@ -37,4 +37,11 @@ static inline int munmap(void *start, unsigned long len)
     return syscall(SYS_munmap, start, len);
 }
 
+#ifdef OSLAB_PLUS
+static inline void *mapfile(int fd, unsigned long offset, unsigned long bytes, int mode)
+{
+    return (void *)syscall(SYS_mapfile, fd, offset, bytes, mode);
+}
+#endif
+
 #endif // __SYSCALL_H

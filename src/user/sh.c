@@ -132,7 +132,7 @@ int builtin(int n, char **v)
                 "write FILE 'text' (empty file) | append FILE 'text' | ln SRC DST | rm PATH\n"
                 "PATH [ARGS...] runs an ELF, e.g. /test_1 hello | exit\n");
 #ifdef OSLAB_PLUS
-        fprintf(STDOUT, "echo, ps, wc, grep TEXT, free, cowtest, schedtest, pipetest\n"
+        fprintf(STDOUT, "echo, ps, wc, grep TEXT, free, cowtest, schedtest, pipetest, maptest\n"
                 "up to 4 stages   cat ABCD.txt | wc   ls | grep test > names\n"
                 "input <   replace >   append >>   quote literal operators\n");
 #endif
@@ -197,7 +197,7 @@ void main(void)
     char line[MAXLEN_STR + 1];
     fprintf(STDOUT, "ECNU OSLab shell. Type help.\n");
 #ifdef OSLAB_PLUS
-    fprintf(STDOUT, "Lab9 extensions   try: cowtest, schedtest, pipetest, ps\n");
+    fprintf(STDOUT, "Lab9 extensions   try: cowtest, schedtest, pipetest, maptest, ps\n");
 #endif
     for (;;) {
         fprintf(STDOUT, "oslab$ ");

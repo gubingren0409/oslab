@@ -42,6 +42,8 @@ uint64 sys_ps(void)
     uint64 cursor = arg_raw(0);
     if (cursor > N_PROC && cursor != (uint64)-1)
         return -1;
+    if (cursor != N_PROC && !user_range(arg_raw(1), sizeof(struct proc_info), PTE_W))
+        return -1;
     return proc_snapshot((int)cursor, arg_raw(1));
 }
 
@@ -95,6 +97,10 @@ uint64 sys_fork(void)
 
 uint64 sys_wait(void)
 {
+#ifdef OSLAB_PLUS
+    if (arg_raw(0) && !user_range(arg_raw(0), sizeof(int), PTE_W))
+        return -1;
+#endif
     return proc_wait(arg_raw(0));
 }
 

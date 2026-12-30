@@ -204,6 +204,13 @@ int proc_fork(void)
                        parent->ustack_npage, parent->mmap) < 0)
 #endif
         goto fail;
+#ifdef OSLAB_PLUS
+    // Metadata was borrowed while clone could still fail. Commit references
+    // only now: a failed EMBRYO never needs an inode_put under its spinlock.
+    for (mmap_region_t *r = child->mmap; r; r = r->next)
+        if (r->file)
+            inode_dup(r->file);
+#endif
     child->heap_top = parent->heap_top;
     child->heap_base = parent->heap_base;
     child->cwd = parent->cwd ? inode_dup(parent->cwd) : NULL;
@@ -395,6 +402,9 @@ void proc_exit(int status)
     for (int i=0;i<N_OPEN_FILE_PER_PROC;i++) if (p->open_file[i]) {
         file_close(p->open_file[i]); p->open_file[i]=NULL;
     }
+#ifdef OSLAB_PLUS
+    uvm_put_files(p->mmap);
+#endif
     inode_put(p->cwd); p->cwd=NULL;
     spinlock_acquire(&wait_lk);
     proc_reparent(p);

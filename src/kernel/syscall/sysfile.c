@@ -10,13 +10,18 @@ static int empty_fd(void)
     for (int i=0;i<N_OPEN_FILE_PER_PROC;i++) if (!myproc()->open_file[i]) return i;
     return -1;
 }
-static bool user_range(uint64 addr,uint64 len,int perm)
+bool user_range(uint64 addr,uint64 len,int perm)
 {
     if (!len) return true;
     if (addr<USER_BASE || addr>=TRAPFRAME || len>TRAPFRAME-addr) return false;
     uint64 end=addr+len;
     for (uint64 page=PGROUNDDOWN(addr);page<end;page+=PGSIZE) {
         pte_t *pte=vm_getpte(myproc()->pgtbl,page,false);
+#ifdef OSLAB_PLUS
+        // Materialize lazy buffers before taking inode, pipe or wait locks.
+        if ((!pte || !*pte) && uvm_file_fault(page, perm) == 0)
+            pte = vm_getpte(myproc()->pgtbl, page, false);
+#endif
         if (!pte || PTE_CHECK(*pte) || (*pte & (PTE_V|PTE_U)) != (PTE_V|PTE_U))
             return false;
 #ifdef OSLAB_COW
@@ -40,10 +45,11 @@ uint64 sys_exec(void)
     for (int i=0;i<=32;i++) {
         uint64 src=0;
         if (user_args && (user_args+i*sizeof(uint64)<user_args ||
+            !user_range(user_args+i*sizeof(uint64),sizeof(src),PTE_R) ||
             uvm_copyin(myproc()->pgtbl,(uint64)&src,user_args+i*sizeof(uint64),sizeof(src))<0)) goto done;
         args[i]=NULL;
         if (!src) { result=proc_exec(path,args); goto done; }
-        if (i==32 || uvm_copyin_str(myproc()->pgtbl,(uint64)storage+i*128,src,128)<0) goto done;
+        if (i==32 || user_string(src,storage+i*128,128)<0) goto done;
         args[i]=storage+i*128;
     }
 done:
@@ -92,6 +98,14 @@ uint64 sys_dup(void)
     myproc()->open_file[fd]=file_dup(f); return fd;
 }
 #ifdef OSLAB_PLUS
+uint64 sys_mapfile(void)
+{
+    file_t *f = get_fd();
+    if (!f || !f->ip || !f->readable || arg_raw(3) > MAP_FILE_PRIVATE)
+        return 0;
+    return uvm_mapfile(f->ip, arg_raw(1), arg_raw(2), arg_raw(3) == MAP_FILE_PRIVATE);
+}
+
 uint64 sys_pipe(void)
 {
     proc_t *p = myproc();
@@ -176,6 +190,8 @@ uint64 sys_getcwd(void)
         return -1;
     uint32 pos = inode_to_path(myproc()->cwd, path, sizeof(path));
     if (pos == (uint32)-1 || sizeof(path) - pos > arg_raw(1))
+        return -1;
+    if (!user_range(arg_raw(0), sizeof(path)-pos, PTE_W))
         return -1;
     return uvm_copyout(myproc()->pgtbl, arg_raw(0), (uint64)(path+pos), sizeof(path)-pos);
 }

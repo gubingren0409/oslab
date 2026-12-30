@@ -98,6 +98,15 @@ void trap_user_handler(void)
         // Retry the faulting store at the same sepc.
     }
 #endif
+#ifdef OSLAB_PLUS
+    else if ((cause == 13 || cause == 15) && stval >= MMAP_BEGIN && stval < MMAP_END)
+    {
+        // No process or filesystem lock is held. Disk I/O can sleep.
+        intr_on();
+        if (uvm_file_fault(stval, cause == 15 ? PTE_W : PTE_R) < 0)
+            user_fault_stop(proc, scause, sepc, stval);
+    }
+#endif
     else if (cause == 13 || cause == 15)
     {
         int64 pages = uvm_ustack_grow(proc->pgtbl, proc->ustack_npage, stval);

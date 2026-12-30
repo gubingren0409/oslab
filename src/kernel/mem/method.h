@@ -43,3 +43,8 @@ uint64 uvm_mmap_find(mmap_region_t *head, uint64 len, mmap_region_t **last, mmap
 uint64 uvm_mmap(uint64 begin, uint32 npages, int perm);
 int uvm_munmap(uint64 begin, uint32 npages);
 void uvm_show_mmaplist(mmap_region_t *head);
+#ifdef OSLAB_PLUS
+uint64 uvm_mapfile(struct inode *ip, uint64 offset, uint64 bytes, bool writable);
+int uvm_file_fault(uint64 addr, int access);
+void uvm_put_files(mmap_region_t *head);
+#endif

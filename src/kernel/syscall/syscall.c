@@ -32,6 +32,7 @@ static uint64 (*const syscalls[])(void) = {
     [SYS_pipe] = sys_pipe,
     [SYS_dup2] = sys_dup2,
     [SYS_getcwd] = sys_getcwd,
+    [SYS_mapfile] = sys_mapfile,
 #endif
 #ifdef OSLAB_LEGACY_TEST
     [SYS_print_str] = sys_print_str,
@@ -71,7 +72,23 @@ void arg_uint64(int n, uint64 *value)
     *value = arg_raw(n);
 }
 
+int user_string(uint64 addr, char *buf, int maxlen)
+{
+    // Stop at the first NUL. A pathname at page end need not map its successor.
+    while (maxlen > 0) {
+        int n = MIN(maxlen, PGSIZE - addr % PGSIZE);
+        if (!user_range(addr, n, PTE_R))
+            return -1;
+        if (!uvm_copyin_str(myproc()->pgtbl, (uint64)buf, addr, n))
+            return 0;
+        addr += n;
+        buf += n;
+        maxlen -= n;
+    }
+    return -1;
+}
+
 int arg_str(int n, char *buf, int maxlen)
 {
-    return maxlen > 0 ? uvm_copyin_str(myproc()->pgtbl, (uint64)buf, arg_raw(n), maxlen) : -1;
+    return user_string(arg_raw(n), buf, maxlen);
 }

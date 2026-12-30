@@ -158,4 +158,9 @@ typedef struct mmap_region
     uint32 npages;
     int perm;
     struct mmap_region *next;
+#ifdef OSLAB_PLUS
+    struct inode *file;   // one reference per file-backed region
+    uint32 file_offset;   // offset corresponding to begin
+    uint32 file_end;      // exclusive byte limit from mapfile, before rounding
+#endif
 } mmap_region_t;

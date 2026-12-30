@@ -4,6 +4,8 @@ uint64 arg_raw(int n);
 void arg_uint32(int n, uint32 *value);
 void arg_uint64(int n, uint64 *value);
 int arg_str(int n, char *buf, int maxlen);
+int user_string(uint64 addr, char *buf, int maxlen);
+bool user_range(uint64 addr, uint64 len, int perm);
 uint64 sys_brk(void);
 uint64 sys_mmap(void);
 uint64 sys_munmap(void);
@@ -45,4 +47,5 @@ uint64 sys_ps(void);
 uint64 sys_pipe(void);
 uint64 sys_dup2(void);
 uint64 sys_getcwd(void);
+uint64 sys_mapfile(void);
 #endif

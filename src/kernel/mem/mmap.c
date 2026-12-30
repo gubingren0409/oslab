@@ -1,4 +1,7 @@
 #include "mod.h"
+#ifdef OSLAB_PLUS
+#include "../fs/mod.h"
+#endif
 
 static mmap_region_t regions[N_MMAP];
 static bool used[N_MMAP];
@@ -58,6 +61,15 @@ uint64 uvm_mmap_find(mmap_region_t *head, uint64 len, mmap_region_t **last, mmap
     return len <= MMAP_END - begin ? begin : 0;
 }
 
+static bool anonymous(mmap_region_t *r)
+{
+#ifdef OSLAB_PLUS
+    return r->file == NULL;
+#else
+    return true;
+#endif
+}
+
 uint64 uvm_mmap(uint64 begin, uint32 npages, int perm)
 {
     proc_t *p = myproc();
@@ -92,20 +104,30 @@ uint64 uvm_mmap(uint64 begin, uint32 npages, int perm)
         last->next = r;
     else
         p->mmap = r;
-    if (last && region_end(last) == begin && last->perm == perm)
+    if (last && anonymous(last) && region_end(last) == begin && last->perm == perm)
     {
         last->npages += r->npages;
         last->next = next;
         mmap_region_free(r);
         r = last;
     }
-    if (next && region_end(r) == next->begin && next->perm == perm)
+    if (next && anonymous(next) && region_end(r) == next->begin && next->perm == perm)
     {
         r->npages += next->npages;
         r->next = next->next;
         mmap_region_free(next);
     }
     return begin;
+}
+
+static void cut_left(mmap_region_t *r, uint64 end)
+{
+#ifdef OSLAB_PLUS
+    if (r->file)
+        r->file_offset += end - r->begin;
+#endif
+    r->npages -= (end - r->begin) / PGSIZE;
+    r->begin = end;
 }
 
 int uvm_munmap(uint64 begin, uint32 npages)
@@ -128,10 +150,15 @@ int uvm_munmap(uint64 begin, uint32 npages)
     }
     if (covered != end)
         return -1;
+    r = first;
     for (uint64 va = begin; va < end; va += PGSIZE)
     {
+        if (va == region_end(r))
+            r = r->next;
         pte_t *pte = vm_getpte(p->pgtbl, va, false);
-        if (pte == NULL || (*pte & (PTE_V | PTE_U)) != (PTE_V | PTE_U))
+        if ((!pte || !*pte) && !anonymous(r))
+            continue;  // unfaulted file page
+        if (!pte || (*pte & (PTE_V | PTE_U)) != (PTE_V | PTE_U) || PTE_CHECK(*pte))
             return -1;
     }
     mmap_region_t *split = NULL;
@@ -141,7 +168,12 @@ int uvm_munmap(uint64 begin, uint32 npages)
         if (split == NULL)
             return -1;
     }
-    vm_unmappages(p->pgtbl, begin, len, true);
+    for (uint64 va = begin; va < end; va += PGSIZE) {
+        pte_t *pte = vm_getpte(p->pgtbl, va, false);
+        if (pte && (*pte & PTE_V))
+            vm_unmappages(p->pgtbl, va, PGSIZE, true);
+    }
+    sfence_vma();
     mmap_region_t **link = &p->mmap;
     while (*link && region_end(*link) <= begin)
         link = &(*link)->next;
@@ -152,7 +184,12 @@ int uvm_munmap(uint64 begin, uint32 npages)
         {
             if (old_end > end)
             {
-                *split = (mmap_region_t){end, (old_end - end) / PGSIZE, r->perm, r->next};
+                *split = *r;
+                cut_left(split, end);
+#ifdef OSLAB_PLUS
+                if (split->file)
+                    inode_dup(split->file);
+#endif
                 r->next = split;
             }
             r->npages = (begin - r->begin) / PGSIZE;
@@ -160,17 +197,19 @@ int uvm_munmap(uint64 begin, uint32 npages)
         }
         else if (old_end > end)
         {
-            r->begin = end;
-            r->npages = (old_end - end) / PGSIZE;
+            cut_left(r, end);
             break;
         }
         else
         {
             *link = r->next;
+#ifdef OSLAB_PLUS
+            if (r->file)
+                inode_put(r->file);
+#endif
             mmap_region_free(r);
         }
     }
-    sfence_vma();
     return 0;
 }
 
