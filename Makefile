@@ -29,7 +29,7 @@ NakedKernel = $(TARGET)/kernel/kernel-qemu.bin
 KernelSourceFile = $(wildcard $(KernelPath)/*.c) $(wildcard $(KernelPath)/*.S)
 KernelSourceFile += $(wildcard $(KernelPath)/*/*.c) $(wildcard $(KernelPath)/*/*.S)
 ifneq ($(BUDDY),1)
-KernelSourceFile := $(filter-out $(KernelPath)/mem/buddy.c,$(KernelSourceFile))
+KernelSourceFile := $(filter-out $(KernelPath)/mem/buddy.c $(KernelPath)/mem/heap.c,$(KernelSourceFile))
 endif
 # 收集用户态源代码文件
 UserSourceFile = $(wildcard $(UserPath)/*.c)
@@ -40,8 +40,8 @@ KernelOBJ += $(patsubst $(KernelPath)/%.c, $(TARGET)/kernel/%.o, $(filter %.c, $
 UserOBJ = $(patsubst $(UserPath)/%.c, $(TARGET)/user/%.o, $(filter %.c, $(UserSourceFile)))
 
 ifeq ($(BUDDY),1)
-KernelOBJ += $(TARGET)/tests/buddy.o
-$(TARGET)/tests/buddy.o: tests/buddy.c | $(TARGET)
+KernelOBJ += $(addprefix $(TARGET)/tests/,buddy.o large.o heap.o)
+$(TARGET)/tests/%.o: tests/%.c | $(TARGET)
 	$(CC) $(CFLAGS) -c -o $@ $<
 endif
 

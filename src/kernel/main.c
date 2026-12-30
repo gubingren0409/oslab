@@ -3,6 +3,7 @@
 #include "mem/mod.h"
 #ifdef LAB2_BUDDY
 #include "mem/buddy.h"
+#include "tests/extra.h"
 #endif
 
 // _entry在kernel.ld中定义，后续hart从该地址启动。
@@ -22,6 +23,9 @@ void main(void)
         pmem_init();
         kvm_init();
         kvm_inithart();
+#ifdef LAB2_BUDDY
+        large_page_test();
+#endif
         printf("cpu %d is booting with OpenSBI!\n", (int)hartid);
 
         __sync_synchronize();

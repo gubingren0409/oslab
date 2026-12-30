@@ -176,5 +176,5 @@ static inline uint64 r_ra()
 // 刷新TLB (页表切换使用)
 static inline void sfence_vma()
 {
-    asm volatile("sfence.vma zero, zero");
+    asm volatile("sfence.vma zero, zero" ::: "memory");
 }

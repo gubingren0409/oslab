@@ -7,18 +7,22 @@ static pgtbl_t kernel_pgtbl;
 // 若设置alloc=true 则在PTE无效时尝试申请一个物理页
 // 成功返回PTE, 失败返回NULL
 // 提示：使用 VA_TO_VPN + PTE_TO_PA + PA_TO_PTE
-pte_t *vm_getpte(pgtbl_t pgtbl, uint64 va, bool alloc)
+static pte_t *walk_to(pgtbl_t pgtbl, uint64 va, bool alloc, int stop)
 {
     assert(pgtbl != NULL, "vm_getpte: null pagetable");
     assert(((uint64)pgtbl % PGSIZE) == 0, "vm_getpte: unaligned pagetable");
     assert(va < VA_MAX, "vm_getpte: va out of range");
 
-    for (int level = 2; level > 0; level--)
+    for (int level = 2; level > stop; level--)
     {
         pte_t *pte = &pgtbl[VA_TO_VPN(va, level)];
 
         if (*pte & PTE_V)
         {
+#ifdef LAB2_BUDDY
+            if (level == 1 && !PTE_CHECK(*pte))
+                return NULL;  // A 2 MiB leaf has no level-0 PTE.
+#endif
             assert(PTE_CHECK(*pte), "vm_getpte: unexpected large page");
             pgtbl = (pgtbl_t)PTE_TO_PA(*pte);
             assert(((uint64)pgtbl % PGSIZE) == 0,
@@ -37,8 +41,48 @@ pte_t *vm_getpte(pgtbl_t pgtbl, uint64 va, bool alloc)
         *pte = PA_TO_PTE(pgtbl) | PTE_V;
     }
 
-    return &pgtbl[VA_TO_VPN(va, 0)];
+    return &pgtbl[VA_TO_VPN(va, stop)];
 }
+
+pte_t *vm_getpte(pgtbl_t pgtbl, uint64 va, bool alloc)
+{
+    return walk_to(pgtbl, va, alloc, 0);
+}
+
+#ifdef LAB2_BUDDY
+#define LARGE_SIZE (512UL * PGSIZE)
+
+bool vm_map_2m(pgtbl_t root, uint64 va, uint64 pa)
+{
+    if (va % LARGE_SIZE || pa % LARGE_SIZE || va >= VA_MAX || pa >= (1UL << 56))
+        return false;
+    pte_t *pte = walk_to(root, va, true, 1);
+    if (*pte & PTE_V)
+        return false;
+    *pte = PA_TO_PTE(pa) | PTE_V | PTE_R | PTE_W;
+    sfence_vma();
+    return true;
+}
+
+bool vm_split_2m(pgtbl_t root, uint64 va)
+{
+    if (va % LARGE_SIZE || va >= VA_MAX)
+        return false;
+    pte_t *pte = walk_to(root, va, false, 1);
+    if (!pte || !(*pte & PTE_V) || PTE_CHECK(*pte))
+        return false;
+    uint64 pa = PTE_TO_PA(*pte);
+    pgtbl_t child = pmem_alloc(true);
+    for (int i = 0; i < 512; i++)
+        child[i] = PA_TO_PTE(pa + i * PGSIZE) | PTE_FLAGS(*pte);
+    // Invalidate the old leaf before publishing a non-leaf at the same VPN.
+    *pte = 0;
+    sfence_vma();
+    *pte = PA_TO_PTE(child) | PTE_V;
+    sfence_vma();
+    return true;
+}
+#endif
 
 // 在pgtbl中建立 [va, va + len) -> [pa, pa + len) 的映射
 // 本质是找到va在页表对应位置的pte并修改它
@@ -177,6 +221,12 @@ void vm_print(pgtbl_t pgtbl)
             pte = pgtbl_1[j];
             if (!((pte)&PTE_V))
                 continue;
+#ifdef LAB2_BUDDY
+            if (!PTE_CHECK(pte)) {
+                printf(".. .. 2 MiB leaf %d: pa = %p\n", j, PTE_TO_PA(pte));
+                continue;
+            }
+#endif
             assert(PTE_CHECK(pte), "vm_print: pte check fail (2)");
             pgtbl_0 = (pgtbl_t)PTE_TO_PA(pte);
             printf(".. .. level-0 pgtbl %d: pa = %p\n", j, pgtbl_0);

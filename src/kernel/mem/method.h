@@ -12,5 +12,10 @@ pte_t *vm_getpte(pgtbl_t pgtbl, uint64 va, bool alloc);
 void vm_mappages(pgtbl_t pgtbl, uint64 va, uint64 pa, uint64 len, int perm);
 void vm_unmappages(pgtbl_t pgtbl, uint64 va, uint64 len, bool freeit);
 void vm_print(pgtbl_t pgtbl);
+#ifdef LAB2_BUDDY
+// Temporary, non-owning kernel aliases. Caller must exclude other harts.
+bool vm_map_2m(pgtbl_t root, uint64 va, uint64 pa);
+bool vm_split_2m(pgtbl_t root, uint64 va);
+#endif
 void kvm_init();
 void kvm_inithart();

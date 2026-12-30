@@ -1,4 +1,5 @@
 #include "src/kernel/mem/buddy.h"
+#include "extra.h"
 
 static void *pages[BUDDY_PAGES];
 static unsigned ready, finished, owners[BUDDY_PAGES];
@@ -30,7 +31,10 @@ static void fragment(void)
 void buddy_test(void)
 {
     uint32 id = mycpuid();
-    if (!id) fragment();
+    if (!id) {
+        fragment();
+        heap_serial_test();
+    }
     __atomic_add_fetch(&ready, 1, __ATOMIC_SEQ_CST);
     while (__atomic_load_n(&ready, __ATOMIC_SEQ_CST) != NCPU)
         ;
@@ -52,9 +56,11 @@ void buddy_test(void)
         }
         assert(buddy_free(block, order), "buddy: release");
     }
+    heap_parallel_test(id);
     if (__atomic_add_fetch(&finished, 1, __ATOMIC_SEQ_CST) == NCPU) {
         void *whole = buddy_alloc(BUDDY_MAX);
         assert(whole && buddy_free(whole, BUDDY_MAX), "buddy: final capacity");
+        printf("HEAP_PASS harts=%d allocations=%d recovered=512\n", NCPU, 1280*NCPU);
         printf("BUDDY_PASS harts=%d rounds=%d recovered=512\n", NCPU, 256*NCPU);
     }
 }
