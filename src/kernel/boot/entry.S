@@ -9,11 +9,12 @@ _entry:
         # sp = CPU_stack + ((hartid + 1) * 4096)
         # 将sp置于当前CPU的内核栈的栈顶
         la sp, CPU_stack
-        li a0, 4096
-        csrr a1, mhartid
-        addi a1, a1, 1
-        mul a0, a0, a1
-        add sp, sp, a0
+        csrr t0, mhartid
+        addi t0, t0, 1
+        slli t0, t0, 12
+        add sp, sp, t0
+        # QEMU virt passes the DTB in a1. Give start() its address in a0.
+        mv a0, a1
         # 跳转到start
         call start
 spin:
