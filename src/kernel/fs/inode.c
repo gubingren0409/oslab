@@ -92,16 +92,20 @@ void inode_put(inode_t *ip)
     if (!ip) return;
     inode_lock(ip);
     spinlock_acquire(&cache_lock);
-    bool remove = ip->ref == 1 && !ip->disk_info.nlink;
-    if (remove) ip->deleting = true;
-    spinlock_release(&cache_lock);
-    if (remove) inode_delete(ip);
-    inode_unlock(ip);
-    spinlock_acquire(&cache_lock);
     assert(ip->ref > 0, "inode_put: ref");
+    if (ip->ref == 1 && !ip->disk_info.nlink) {
+        ip->deleting = true;
+        spinlock_release(&cache_lock);
+        inode_delete(ip);
+        spinlock_acquire(&cache_lock);
+        ip->deleting = false;
+        ip->valid_info = false;
+    }
+    /* Finish the drop before another closer tests for the last reference.
+     * The slot's sleep lock is permanent. Never hold cache_lock across I/O. */
     ip->ref--;
-    if (remove) { ip->deleting = false; ip->valid_info = false; }
     spinlock_release(&cache_lock);
+    inode_unlock(ip);
 }
 
 static uint32 new_block(void)

@@ -2,12 +2,13 @@ module: kernel/syscall
 owns:
   - src/kernel/syscall/syscall.c
   - src/kernel/syscall/sysfunc.c
+  - src/kernel/syscall/sysfile.c
 state:
-  syscall_table: 本阶段编号1至10依次为brk、mmap、munmap、print_str、print_int、getpid、fork、wait、exit、sleep；内核与用户共享同一编号头文件。
+  syscall_table: 以 src/user/syscall_num.h 为准。1 至 3 管理内存，4 至 9 管理进程，10 至 22 管理文件及目录。61、62 仅供旧测试，63 仅供 SELFTEST。
 rules:
   - a7为64位调用号，a0至a5为参数，a0为返回值；仅usertrap推进PC一次4字节。
   - 分发表检查完整64位编号；未知号返回-1；所有用户指针经uvm访问。
-  - 长度先检查64位值再缩窄；mmap失败0，其他可失败调用返回-1。
+  - 长度先检查64位值再缩窄；mmap、read、write 失败返回 0。open、dup、路径和状态接口失败返回 -1。
   - exit不返回；wait的非法退出码地址失败不得回收子进程。
 functions:
   'void syscall(void);':
@@ -16,7 +17,7 @@ functions:
     effects:
       - 有界查表，执行服务并写回a0。
     post:
-      - 未知号-1；不改变用户PC。
+      - 未知号-1；正常调用不改写已经推进的用户 PC，exec 成功后使用新入口和新 trapframe。
   'uint64 arg_raw(int n);':
     pre:
       - n在0至5。

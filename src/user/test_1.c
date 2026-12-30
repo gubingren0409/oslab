@@ -12,10 +12,10 @@ char input[MAXLEN_STR];
 void test()
 {
 	stdout(tmp1, sizeof(tmp1));
-	stdin(input, sizeof(input));
+	uint32 n = stdin(input, sizeof(input));
 	stdout(tmp2, sizeof(tmp2));
-	stdout(input, strlen(input));
-	stderr(input, strlen(input));
+	stdout(input, n);
+	stderr(input, n);
 }
 
 void main(int argc, char *argv[])

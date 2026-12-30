@@ -6,7 +6,7 @@ void plic_init()
 {
     // 设置UART中断优先级
     *(volatile uint32 *)(PLIC_PRIORITY(UART_IRQ)) = 1;
-#if FS_ENABLED
+#if FS_ENABLED && !defined(OSLAB_RAMDISK)
 #ifdef VISIONFIVE2
     *(volatile uint32 *)(PLIC_PRIORITY(SDIO_IRQ)) = 1;
 #else
@@ -26,7 +26,7 @@ void plic_inithart()
         enable[word] = 0;
 #endif
     enable[UART_IRQ / 32] = 1u << (UART_IRQ % 32);
-#if FS_ENABLED
+#if FS_ENABLED && !defined(OSLAB_RAMDISK)
 #ifdef VISIONFIVE2
     if (SDIO_FS_FIRST_SECTOR && SDIO_FS_SECTORS)
         enable[SDIO_IRQ / 32] |= 1u << (SDIO_IRQ % 32);

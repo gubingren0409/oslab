@@ -129,7 +129,7 @@ def suite(resume=False):
     console.wait(mark, r"(?m)^starfive login:\s*$", timeout=180)
     console.send("user")
     console.wait(mark, r"(?m)^Password:\s*$", timeout=15)
-    console.send("starfive")
+    print("Finish login directly in the vf2-serial terminal.", flush=True)
     console.wait(mark, r"user@starfive:.*\$", timeout=60)
     output = console.linux("uname -r; nproc; findmnt -n -o SOURCE,TARGET /; "
                            "cd /boot/oslab && sha256sum -c SHA256SUMS")

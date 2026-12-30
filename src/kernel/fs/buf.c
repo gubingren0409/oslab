@@ -25,7 +25,16 @@ void buffer_init(void)
 }
 static void disk_rw(buffer_t *b, bool write)
 {
-#ifdef VISIONFIVE2
+#ifdef OSLAB_RAMDISK
+    extern char ramdisk_begin[], ramdisk_end[];
+    uint64 offset = (uint64)b->block_num * BLOCK_SIZE;
+    assert(offset + BLOCK_SIZE <= (uint64)ramdisk_end - (uint64)ramdisk_begin,
+           "ramdisk: block outside image");
+    if (write)
+        memmove(ramdisk_begin + offset, b->data, BLOCK_SIZE);
+    else
+        memmove(b->data, ramdisk_begin + offset, BLOCK_SIZE);
+#elif defined(VISIONFIVE2)
     sdio_disk_rw(b, write);
 #else
     virtio_disk_rw(b, write);

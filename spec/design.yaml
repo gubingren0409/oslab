@@ -1,7 +1,7 @@
 system:
-  name: xv6教学内核Lab6
+  name: xv6教学内核Lab9
   language: C与RISC-V汇编
-  stage: 可抢占多进程、生命周期与睡眠唤醒
+  stage: 文件描述符、设备与 ELF 执行
 machine:
   model: QEMU virt（默认）或StarFive VisionFive2（JH7110）
   default_platform: qemu
@@ -37,9 +37,8 @@ rules:
   - 延续Lab5双平台契约，由boot_hartid独占共享tick更新，避免VF2无hart0的冲突。
   - 映射修改失败保留操作前映射及元数据并回收临时资源；用户copy失败允许目标已有前缀。
 non_goals:
-  - exec与文件系统
-  - 通过兼容层保留旧接口或编译器访问顺序规避缺页问题
-  - HAL、设备框架、完整DTB解析、存储驱动及裸扇区烧录；不构建或刷写OpenSBI/U-Boot。
+  - 不烧写固件或裸扇区，不自动选择或修改 TF 分区。
+  - 不提供事务日志、崩溃恢复或 POSIX Shell 兼容性。
 mechanisms:
   - 用户页表权限验证及逐页copyin、copyout、copyinstr
   - brk控制连续堆，load/store缺页补齐合法栈范围内的连续页面
@@ -48,3 +47,7 @@ mechanisms:
   - a7编号及a0至a5参数的有界系统调用表
   - 明确链接main到用户镜像基址，trampoline完成用户和内核上下文切换
   - fork/exit/wait、时间片抢占、sleep/wakeup与睡眠锁
+  - 磁盘布局、位图与块缓存
+  - 索引节点、文件数据与路径解析
+  - 文件描述符、设备与 ELF 执行
+  - 可选用户态 Shell 和易失内存盘，默认仍执行课程的四项用户程序。

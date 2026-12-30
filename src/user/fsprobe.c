@@ -1,5 +1,44 @@
 #include "help.h"
 #define CHECK(x) do { if (!(x)) { fprintf(STDERR,"LAB9_FS_FAIL line %d\n",__LINE__); sys_exit(1); } } while (0)
+/* Separate opens, one per process. Both must remain usable after unlink.
+ * Exchange two bytes through the file, then race the last two closes. */
+static void expect_byte(uint32 fd, char expected)
+{
+    char value;
+    for (int i=0; i<50; i++) {
+        if (sys_read(fd,1,&value)==1) { CHECK(value==expected); return; }
+        sys_sleep(1);
+    }
+    CHECK(0);
+}
+
+static void last_close(void)
+{
+    uint32 first=0, status;
+    for (int i=0; i<8; i++) {
+        uint32 a=sys_open("/held",OPEN_CREATE|OPEN_READ|OPEN_WRITE);
+        uint32 b=sys_open("/held",OPEN_READ|OPEN_WRITE);
+        CHECK(a!=(uint32)-1 && b!=(uint32)-1 && !sys_unlink("/held"));
+        file_stat_t stat;
+        CHECK(!sys_fstat(a,&stat) && !stat.nlink && !stat.size);
+        /* First-fit inode allocation, no other creators in this test. */
+        if (!i) first=stat.inode_num;
+        CHECK(stat.inode_num==first);
+        int pid=sys_fork(); CHECK(pid>=0);
+        if (!pid) {
+            CHECK(!sys_close(a));
+            expect_byte(b,'P');
+            CHECK(sys_write(b,1,"C")==1 && !sys_close(b));
+            sys_exit(0);
+        }
+        CHECK(!sys_close(b) && sys_write(a,1,"P")==1);
+        expect_byte(a,'C');
+        CHECK(!sys_close(a));
+        CHECK(sys_wait(&status)==pid && !status);
+    }
+    fprintf(STDOUT,"LAB9_LAST_CLOSE_PASS rounds=8\n");
+}
+
 void main(int argc,char **argv)
 {
     uint32 fd=sys_open("/parallel",OPEN_CREATE|OPEN_READ|OPEN_WRITE); CHECK(fd!=(uint32)-1);
@@ -55,6 +94,7 @@ void main(int argc,char **argv)
         CHECK(!sys_fstat(parallel[i],&stat) && stat.size==8192);
         CHECK(!sys_close(parallel[i]) && !sys_unlink(names[i]));
     }
+    last_close();
     fd=sys_open("/persist.txt",OPEN_CREATE|OPEN_READ|OPEN_WRITE); CHECK(fd!=(uint32)-1);
     CHECK(sys_write(fd,16,"LAB9_PERSIST_OK\n")==16 && !sys_close(fd));
     fprintf(STDOUT,"LAB9_FS_PASS\n"); sys_exit(0);

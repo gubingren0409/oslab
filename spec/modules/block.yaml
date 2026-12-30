@@ -1,0 +1,33 @@
+module: kernel/fs/block
+owns:
+  - src/kernel/fs/fs.c
+  - src/kernel/fs/bitmap.c
+  - src/kernel/fs/buf.c
+  - src/kernel/fs/virtio.c
+  - src/kernel/fs/sdio.c
+state:
+  sb: 4096 字节块。块 0 是超级块，后续依次为 inode 位图、inode 表、数据位图和数据区。
+  cache: 同一块最多一份，active 为有引用节点，inactive 为无引用节点。数据页按需分配。
+rules:
+  - cache_lock 串行化查找、链表迁移和 ref。锁内预留节点，释放自旋锁后再获取块睡眠锁。
+  - 仅定义专用分区的 VF2 存储路径允许启动 SDIO。缺少范围时停止挂载，不试探写卡。
+  - VirtIO 中断先应答设备再排空已完成项，清除在途标志并唤醒请求者。请求者回收描述符。
+functions:
+  'buffer_t* buffer_get(uint32 block_num);':
+    pre: [进程上下文，可睡眠]
+    effects: [命中时复用节点。未命中取 inactive 尾。无效缓存需读入。]
+    post: [成功带一个引用并持有块锁。无可用节点、递归持有、块号非法或无数据页返回 NULL。]
+  'void buffer_write(buffer_t *buf);':
+    pre: [当前进程持有块锁且有数据页]
+    effects: [同步写入所选后端]
+    post: [缓存有效，仍持有块锁和引用。]
+  'void buffer_put(buffer_t *buf);':
+    pre: [持有对应引用和块锁]
+    effects: [解锁并减引用]
+    post: [减至零时迁移至 inactive 头]
+  'uint32 buffer_freemem(uint32 buffer_count);':
+    effects: [从 inactive 尾释放至多指定数量的数据页并使内容失效]
+    post: [返回实际释放数，不动活跃块。]
+  'uint32 bitmap_alloc_block();':
+    effects: [在数据位图有效位内寻找第一个零位，设置后写回。]
+    post: [成功返回绝对块号。分配 inode 时同理，编号从零起。失败返回 BLOCK_NUM_UNUSED。]

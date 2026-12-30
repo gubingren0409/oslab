@@ -97,7 +97,11 @@ static inode_t *walk(char *path,char *name,bool parent)
         name[n]=0;
         while (*path=='/') path++;
         inode_lock(ip);
-        if (ip->disk_info.type!=INODE_TYPE_DIR) { inode_unlock(ip); inode_put(ip); return NULL; }
+        /* A removed working directory is still held but no longer reachable.
+         * Do not create children there or follow a stale ".." inode number. */
+        if (ip->disk_info.type!=INODE_TYPE_DIR || !ip->disk_info.nlink) {
+            inode_unlock(ip); inode_put(ip); return NULL;
+        }
         if (parent && !*path) { inode_unlock(ip); return ip; }
         uint32 num=dentry_search(ip,name);
         inode_t *next= num!=INVALID_INODE_NUM ? inode_get(num) : NULL;
@@ -153,7 +157,8 @@ uint32 inode_to_path(inode_t *ip, char *path, uint32 len)
     for (uint32 depth=0;cur->inode_num!=ROOT_INODE;depth++) {
         if (depth>=128) { inode_put(cur); return -1; }
         inode_lock(cur);
-        uint32 num=cur->disk_info.type==INODE_TYPE_DIR ? dentry_search(cur,"..") : INVALID_INODE_NUM;
+        uint32 num=cur->disk_info.type==INODE_TYPE_DIR && cur->disk_info.nlink
+            ? dentry_search(cur,"..") : INVALID_INODE_NUM;
         inode_unlock(cur);
         inode_t *parent=num==INVALID_INODE_NUM ? NULL : inode_get(num);
         if (!parent || parent==cur) { inode_put(parent); inode_put(cur); return -1; }

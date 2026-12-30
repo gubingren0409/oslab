@@ -415,8 +415,10 @@ void kvm_init(void)
         goto fail;
 
 #ifdef VISIONFIVE2
+#ifndef OSLAB_RAMDISK
     if (vm_mappages(candidate, SDIO_BASE, SDIO_BASE, PGSIZE, PTE_R | PTE_W) < 0)
         goto fail;
+#endif
     if (vm_mappages(candidate, VF2_I2C5_BASE, VF2_I2C5_BASE, PGSIZE,
                     PTE_R | PTE_W) < 0 ||
         vm_mappages(candidate, VF2_SYSCRG_BASE, VF2_SYSCRG_BASE, PGSIZE,
@@ -424,7 +426,7 @@ void kvm_init(void)
         goto fail;
 #endif
 
-#ifndef VISIONFIVE2
+#if !defined(VISIONFIVE2) && !defined(OSLAB_RAMDISK)
     if (vm_mappages(candidate, VIRTIO_BASE, VIRTIO_BASE, PGSIZE, PTE_R | PTE_W) < 0)
         goto fail;
 #endif

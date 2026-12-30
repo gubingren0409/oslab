@@ -1,0 +1,25 @@
+module: kernel/fs/file
+owns:
+  - src/kernel/fs/file.c
+  - src/kernel/fs/device.c
+  - src/kernel/proc/exec.c
+  - src/kernel/fs/ramdisk.S
+state:
+  descriptor: 进程 fd 表指向全局 file_t。dup 和 fork 共享打开文件偏移，分别 open 则独立。
+  backend: 默认 QEMU 用 VirtIO。RAMDISK=1 选择随内核装载的可写内存镜像，不向物理设备发送块请求。
+rules:
+  - file 表锁只保护槽和引用。普通文件操作按 io_lock 再 inode 锁的顺序执行。
+  - 创建、硬链接和删除以 namespace_lock 串行化。禁止删除根、点、双点和非空目录，禁止目录硬链接。
+  - 若当前工作目录已被删除，拒绝经它创建或查找相对路径，允许通过绝对路径切换回可达目录。
+  - 用户指针先校验方向和范围。read 和 write 在系统调用层将未传输即失败转换为 0。
+functions:
+  'file_t *file_open(char *path, uint32 mode);':
+    effects: [获取一个文件槽和对应 inode 引用，检查模式、类型及设备权限。]
+    post: [成功返回打开的文件，失败撤销临时引用并返回 NULL。]
+  'void file_close(file_t *f);':
+    pre: [持有效文件引用]
+    effects: [减文件引用，仅最后一次关闭在锁外 inode_put。]
+  'int proc_exec(char *path, char **argv);':
+    pre: [路径和参数已从用户态复制到内核]
+    effects: [准备新页表、可执行入口、栈和参数。全部成功后才替换进程镜像并释放旧资源。]
+    post: [失败返回 -1 并保留原地址空间，成功在新入口接收 argc 和 argv，保留文件及当前目录。]

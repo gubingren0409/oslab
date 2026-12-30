@@ -55,11 +55,14 @@ void main(int argc, char *argv[])
 	sys_close(fd2);
 
 	fd2 = sys_open("gpt0", OPEN_WRITE);
+	if (fd2 == (uint32)-1) sys_exit(1);
 	for (int i = 1; i <= 4; i++) {
 		fprintf(STDOUT, "Q%d: ", i);
 		len = stdin(str, MAXLEN_STR);
+		if (!len) sys_exit(1);
+		if (str[len - 1] == '\n') len--;
 		fprintf(STDOUT, "A%d: ", i);
-		sys_write(fd2, len - 1, str); // len-1是为了跳过'\n'
+		if (sys_write(fd2, len, str) != len) sys_exit(1);
 	}
 	sys_close(fd2);
 

@@ -1,12 +1,13 @@
 module: kernel/console
 owns:
   - src/kernel/lib/uart.c
+  - src/kernel/lib/console.c
   - src/kernel/lib/print.c
   - src/kernel/lib/utils.c
   - src/kernel/lib/method.h
   - src/kernel/lib/type.h
 state:
-  UART0: 0x10000000 的 ns16550a UART；寄存器按字节偏移进行 volatile uint8 访问。
+  UART0: 0x10000000 的 ns16550a UART；QEMU 按字节访问，VF2 按 4 字节步长做 32 位访问。
   print_lock: 串行化一次 printf 的全部输出，初始化后持续有效。
 rules:
   - UART 初始化和打印锁初始化完成后才能使用正常打印；启用接收中断前必须建立接收中断处理路径。
@@ -15,7 +16,7 @@ rules:
 functions:
   "void uart_init(void);":
     effects:
-      - 禁用 IER；设置 DLAB，分频低字节 3、高字节 0，再切换为 8 数据位、无校验、1 停止位。
+      - 先禁用 IER。QEMU 令分频值为 3 并设置 8N1，VF2 保留 U-Boot 的串口参数。
       - 向 FCR 写入 7，启用并清空收发 FIFO。
     post:
       - UART 可供轮询收发，接收中断仍关闭。

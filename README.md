@@ -1,6 +1,29 @@
 # Lab9 实验报告：文件管理与全系统整合
 
-学生：谷秉仁。实验分支：`lab-9`，基于已验收的 `lab-8@acab89f`。
+学生：谷秉仁。实验分支：`lab-9`，继承 Lab8 的 inode 和目录实现。
+
+## 验收与现场演示
+
+以下命令从 Ubuntu 中的 `lab-9` 根目录执行。整体验收从主分支运行 `python3 verify.py 9`，结果保存在自动创建的独立目录。
+
+| 目的 | 在 lab-9 目录执行 | 预期结果 |
+| --- | --- | --- |
+| 课程默认入口 | `make -j4 run` | 依次 fork、exec、wait 四个测试，最后出现 `LAB9_PASS` |
+| 无需准备外部磁盘的演示 | `make -j4 run RAMDISK=1` | 测试不变，重启后从初始镜像开始 |
+| 交互式用户程序 | `make -j4 shell RAMDISK=1` | 出现 `oslab$`，输入 `help` |
+| 读写及重启检查 | `make check` | 单核、双核写盘，改变核数后再启动，独立检查位图和各个 ELF |
+| 扩展检查 | `make check-demo` | 内存盘、两种 Shell 启动方式及 QEMU/VF2 镜像核对 |
+
+[现场操作与解释](docs/demo.md)给出了完整输入和正常输出。[用户态 Shell](src/user/sh.c)由一个独立的初始程序调用 `exec("/sh", ...)` 装载。命令解析、显示目录、文件操作和等待子进程均通过课程接口完成。普通 `make run` 保留助教规定的流程。
+
+### 本轮发现的两个文件系统问题
+
+- [最后两次关闭](src/user/fsprobe.c)使用两个独立的 open。父子进程在 unlink 后互传两个字节并关闭。原来两个进程都可能错过最终删除，现在在 inode 睡眠锁释放前扣减引用。[实现](src/kernel/fs/inode.c)在磁盘 I/O 期间不持有缓存自旋锁。强制交错只在主分支的临时验证副本中加入，普通文件系统也会执行 8 轮无注入测试。
+- [工作目录失去路径](src/user/edge.c)后，旧实现允许创建无法再经根目录找到的子项。[路径遍历](src/kernel/fs/dentry.c)现在检查目录的链接状态，拒绝在其中创建文件、子目录或硬链接，仍允许通过绝对路径返回根目录。
+
+`test_1` 按实际读取长度回显，缓冲区刚好写满时也不依赖尾部零字节。`test_4` 确认读取非空后只去掉真实换行符，并检查设备写入结果。
+
+对应的[规格增量](spec/patches/lab9.yaml)列出本阶段新增的接口与检查条件。
 
 ## 要求与框架来源
 
@@ -38,10 +61,9 @@ mkfs 保留 Lab8 的 4096 字节块及 inode 磁盘格式，支持输入 ELF 文
 
 ## 环境与复现
 
-继续使用原 VMware Ubuntu 22.04.5，GCC 11.4.0、binutils 2.38、QEMU 5.1.0 / OpenSBI 0.7。Windows `E:\oslab\oslab` 与 Ubuntu `/home/oslab/lab/oslab` 为同一共享源码目录。内核、用户程序与 mkfs 均在该 Ubuntu 构建，未改用 WSL 或 Windows 编译环境。
+继续使用原 VMware Ubuntu 22.04.5，GCC 11.4.0、binutils 2.38、QEMU 5.1.0 / OpenSBI 0.7。最终复核直接在虚拟机 ext4 文件系统的独立分支副本中完成。内核、用户程序与 mkfs 均在该 Ubuntu 构建，未改用 WSL 或 Windows 编译环境。
 
 ```sh
-cd /home/oslab/lab/oslab
 python3 tools/test-fs.py lab9
 python3 tools/test-labs.py lab6
 python3 tools/test-fs.py lab8-full
@@ -49,7 +71,7 @@ make -j2 PLATFORM=vf2 build
 python3 tools/check-vf2-image.py "$(make -s PLATFORM=vf2 print-target)/kernel/kernel-vf2"
 ```
 
-Lab9 自动测试使用 Ubuntu ext4 上的新稀疏镜像，默认目录为 `/home/oslab/.cache/ecnu-oslab/lab789`。单核/双核镜像分别重启到另一核数后读取 persist.txt，并运行独立的 [镜像检查器](tools/check-fs-image.py) 核对目录可达性、链接数、块所有权、位图和全部打包 ELF 原始字节。
+Lab9 自动测试使用 Ubuntu ext4 上的新稀疏镜像，默认目录为 `~/.cache/ecnu-oslab/lab789`。单核/双核镜像分别重启到另一核数后读取 persist.txt，并运行独立的 [镜像检查器](tools/check-fs-image.py) 核对目录可达性、链接数、块所有权、位图和全部打包 ELF 原始字节。
 
 交互展示执行 `make run`，在 INPUT 提示后输入一行文本，再回答 gpt0 的四个问题（Hello、Guess who I am、How many free memory left、Good job）。最后输出 LAB9_PASS。权限验收会故意让两个子进程访问代码页和已消失的旧 mmap，产生两条用户页错误；父进程检查退出状态后继续输出 LAB9_ELF_PASS。
 
@@ -61,8 +83,8 @@ Lab9 自动测试使用 Ubuntu ext4 上的新稀疏镜像，默认目录为 `/ho
 - ELF 参数、BSS、RW 数据、代码页写保护、旧 mmap 消失、动态堆下界及用户错误隔离。
 - 双进程共享偏移的 128 条完整写入记录、并发目录操作、四进程独立磁盘写入及退出清理。
 - 单核、双核、默认 16384 缓存槽配置，以及交叉核数重启后的持久化读取。
-- 独立镜像检查确认最终 20 个可达 inode、112 个数据/索引块，无位图泄漏；8 个 ELF 与构建产物逐字节一致，字母表文件、ABC.txt 和 persist.txt 内容一致。
-- Lab6 十项单/双核回归、文件系统启用时的旧 fork 用例、Lab8 受限磁盘回归，以及 VF2 构建和 Image 头检查。完整结果见 [验证记录](docs/verification/lab9.txt)。
+- 本轮普通磁盘检查确认 20 个可达 inode、113 个数据及索引块，无位图泄漏；8 个 ELF 与构建产物逐字节一致，字母表文件、ABC.txt 和 persist.txt 内容一致。
+- Lab6 十项单/双核回归、文件系统启用时的旧 fork 用例、Lab8 受限磁盘回归，以及 VF2 构建和 Image 头检查。旧版结果见 [阶段验证记录](docs/verification/lab9.txt)。
 
 ## 并发中断修正
 
@@ -72,4 +94,4 @@ Lab9 自动测试使用 Ubuntu ext4 上的新稀疏镜像，默认目录为 `/ho
 
 Lab9 按课程要求将公开调用重新编号为 1～22；旧用户 ELF 需要按本阶段头文件重新编译。旧测试源码通过 LEGACY_TEST 获得专用 print 输出调用，make 选择 lab6/lab6_* 或 lab8 测试时自动启用并隔离产物；正常 Lab9 保持课程 ABI。Lab0～Lab8 的原独立分支保留。
 
-VF2 延续 0x40200000 入口、64 字节 Image 头、原串口/时钟/调度接口，并保留 SDIO 驱动。首次实板存储测试仍须核实并配置独立数据分区的 SDIO_FS_FIRST_SECTOR 和 SDIO_FS_SECTORS；缺省禁止挂载，分区参数也隔离构建目录。本次未接板及写入 TF/SPI，实板文件系统尚未验收。当前实现面向课程静态 ELF，尚无日志、断电恢复和 Linux 用户程序 ABI。
+VF2 延续 0x40200000 入口、64 字节 Image 头、原串口/时钟/调度接口，并保留 SDIO 驱动。首次实板存储测试仍须核实并配置独立数据分区的 SDIO_FS_FIRST_SECTOR 和 SDIO_FS_SECTORS；缺省禁止挂载，分区参数也隔离构建目录。本次未接板，TF 和 SPI 未改动。RAMDISK=1 可供后续仅内存演示，实板文件系统仍待实测。当前实现面向课程静态 ELF，尚无日志、断电恢复和 Linux 用户程序 ABI。

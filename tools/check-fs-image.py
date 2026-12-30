@@ -9,7 +9,12 @@ import struct
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("image", type=pathlib.Path)
 parser.add_argument("--program-dir", type=pathlib.Path, required=True)
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--fsprobe-only", action="store_true", help="only fsprobe ran, without the four course programs")
+mode.add_argument("--shell", action="store_true", help="audit test-shell.py's cold-boot image")
 args = parser.parse_args()
+if not __debug__:
+    parser.error("image checks require assertions enabled")
 assert args.image.is_file(), "Expected a regular image file"
 f = args.image.open("rb")
 sb = struct.unpack("<12I", f.read(48))
@@ -111,7 +116,14 @@ for number, node in nodes.items():
     assert node["nlink"] == links[number], "Link count mismatch"
 
 programs = "test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe".split()
-expected_paths = {"/", "/dev", "/ABCD.txt", "/abcd.txt", "/ABC.txt", "/persist.txt"}
+expected_paths = {"/", "/dev", "/ABCD.txt", "/abcd.txt"}
+if args.shell:
+    programs.append("sh")
+    expected_paths.update({"/notes", "/notes/after"})
+elif args.fsprobe_only:
+    expected_paths.add("/persist.txt")
+else:
+    expected_paths.update({"/ABC.txt", "/persist.txt"})
 expected_paths.update("/" + name for name in programs)
 expected_paths.update("/dev/" + name for name in ("stdin", "stdout", "stderr", "zero", "null", "gpt0"))
 assert set(paths) == expected_paths, "Unexpected leftovers/missing files"
@@ -123,8 +135,12 @@ for name in programs:
     files[name] = dict(size=len(packed), sha256=hashlib.sha256(packed).hexdigest())
 assert file_bytes(paths["/ABCD.txt"]) == b"ABCDEFGHIJKLMNOPQRSTUVWXYZ" * 200
 assert file_bytes(paths["/abcd.txt"]) == b"abcdefghijklmnopqrstuvwxyz" * 500
-assert file_bytes(paths["/ABC.txt"]) == b"".join(f"{i}:ABCDEFGHIJKLMNOPQRST ".encode() for i in range(500))
-assert file_bytes(paths["/persist.txt"]) == b"LAB9_PERSIST_OK\n"
+if args.shell:
+    assert file_bytes(paths["/notes/after"]) == b"hello world\nnext\ncold\n"
+else:
+    if not args.fsprobe_only:
+        assert file_bytes(paths["/ABC.txt"]) == b"".join(f"{i}:ABCDEFGHIJKLMNOPQRST ".encode() for i in range(500))
+    assert file_bytes(paths["/persist.txt"]) == b"LAB9_PERSIST_OK\n"
 for major, name in enumerate(("stdin", "stdout", "stderr", "zero", "null", "gpt0"), 2):
     node = nodes[paths["/dev/" + name]]
     assert node["type"] == 2 and node["major"] == major

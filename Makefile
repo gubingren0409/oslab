@@ -12,7 +12,7 @@ include common.mk
 # 沿用助教规定的 riscv64-linux-gnu 工具链。
 CPUNUM ?= 2
 ifeq ($(filter $(CPUNUM),1 2),)
-$(error Lab6 supports CPUNUM=1 or CPUNUM=2)
+$(error Lab9 supports CPUNUM=1 or CPUNUM=2)
 endif
 # 两个平台的生成文件完全隔离。
 TARGET = target/$(PLATFORM)/lab9
@@ -27,6 +27,17 @@ ifneq ($(FS_TEST),0)
 TARGET := $(TARGET)/fstest$(FS_TEST)
 endif
 FS_ENABLED ?= 1
+# Optional volatile demo disk. No SDIO/VirtIO driver or external disk is needed.
+RAMDISK ?= 0
+ifeq ($(RAMDISK),1)
+ifneq ($(FS_ENABLED),1)
+$(error RAMDISK requires FS_ENABLED=1)
+endif
+TARGET := $(TARGET)/ramdisk
+CFLAGS += -DOSLAB_RAMDISK
+else ifneq ($(RAMDISK),0)
+$(error RAMDISK must be 0 or 1)
+endif
 NBUFFER ?= 16384
 SDIO_FS_FIRST_SECTOR ?= 0
 SDIO_FS_SECTORS ?= 0
@@ -53,7 +64,8 @@ TARGET := $(TARGET)/selftest
 CFLAGS += -DOSLAB_SELFTEST
 endif
 CFLAGS += -I$(TARGET)/user -Isrc/user -DQEMU_HARTS=$(CPUNUM)
-USER_CFLAGS = $(CFLAGS) -msmall-data-limit=0 -ffunction-sections
+# mkfs packs complete ELF files. Keep debug paths independent of the checkout.
+USER_CFLAGS = $(CFLAGS) -msmall-data-limit=0 -ffunction-sections -ffile-prefix-map=$(CURDIR)=.
 ifeq ($(PLATFORM),vf2)
 CFLAGS += -DVISIONFIVE2
 endif
@@ -73,6 +85,9 @@ NakedUser = $(TARGET)/user/initcode.bin
 # initcode数组的头文件 (由proc.c直接#include)
 InitcodeHeader = $(TARGET)/user/initcode.h
 USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
+ifeq ($(TEST),shell)
+USER_PROGRAMS += sh
+endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))
 USER_PROGRAM_OBJS = $(addprefix $(TARGET)/user/,$(addsuffix .o,$(USER_PROGRAMS)))
 USER_LIBRARY = $(TARGET)/user/help.o $(TARGET)/user/syscall.o
@@ -80,10 +95,12 @@ USER_LIBRARY = $(TARGET)/user/help.o $(TARGET)/user/syscall.o
 # 收集内核源代码文件（.c和.S汇编文件）
 KernelSourceFile = $(wildcard $(KernelPath)/*.c) $(wildcard $(KernelPath)/*.S)
 KernelSourceFile += $(wildcard $(KernelPath)/*/*.c) $(wildcard $(KernelPath)/*/*.S)
-ifeq ($(PLATFORM),qemu)
-KernelSourceFile := $(filter-out $(KernelPath)/fs/sdio.c,$(KernelSourceFile))
+ifeq ($(RAMDISK),1)
+KernelSourceFile := $(filter-out $(KernelPath)/fs/virtio.c $(KernelPath)/fs/sdio.c,$(KernelSourceFile))
+else ifeq ($(PLATFORM),qemu)
+KernelSourceFile := $(filter-out $(KernelPath)/fs/sdio.c $(KernelPath)/fs/ramdisk.S,$(KernelSourceFile))
 else
-KernelSourceFile := $(filter-out $(KernelPath)/fs/virtio.c,$(KernelSourceFile))
+KernelSourceFile := $(filter-out $(KernelPath)/fs/virtio.c $(KernelPath)/fs/ramdisk.S,$(KernelSourceFile))
 endif
 # 收集用户态源代码文件
 UserSourceFile = $(if $(TEST),tests/user/$(TEST).c,$(UserPath)/initcode.c)
@@ -96,12 +113,19 @@ ifeq ($(SELFTEST),1)
 KernelOBJ += $(TARGET)/kernel/selftest.o
 endif
 
+ifeq ($(RAMDISK),1)
+# Only this generated template is replaced on rebuild. disk.img is never opened.
+$(TARGET)/kernel/fs/ramdisk.o: src/kernel/fs/ramdisk.S $(TARGET)/mkfs $(USER_PROGRAM_ELFS) | $(TARGET)
+	$(TARGET)/mkfs $(TARGET)/template-$$$$.img 256 256 $(USER_PROGRAM_ELFS) && mv $(TARGET)/template-$$$$.img $(TARGET)/template.img
+	$(CC) $(CFLAGS) -DRAM_IMAGE=\"$(TARGET)/template.img\" -c -o $@ $<
+endif
+
 # QEMU模拟器配置
 QEMU     = qemu-system-riscv64  # 指定QEMU程序
 QEMUOPTS = -machine virt -bios default -kernel $(ELFKernel)  # 使用OpenSBI启动S-mode内核
 QEMUOPTS += -m 130M -smp $(CPUNUM) -nographic  # 物理内存从0x80000000到0x88200000
 DISKIMG ?= $(TARGET)/disk.img
-ifeq ($(FS_ENABLED),1)
+ifeq ($(PLATFORM)-$(FS_ENABLED)-$(RAMDISK),qemu-1-0)
 QEMUOPTS += -drive file=$(DISKIMG),if=none,format=raw,id=fs0 -device virtio-blk-device,drive=fs0,bus=virtio-mmio-bus.0
 run debug: disk
 endif
@@ -109,8 +133,12 @@ endif
 .PHONY: disk print-target
 print-target:
 	@echo $(TARGET)
+ifeq ($(RAMDISK),1)
+disk: $(TARGET)/kernel/fs/ramdisk.o
+else
 disk: $(TARGET)/mkfs $(USER_PROGRAM_ELFS) | $(TARGET)
 	@test -e "$(DISKIMG)" || $(TARGET)/mkfs "$(DISKIMG)" 1310720 65536 $(USER_PROGRAM_ELFS)
+endif
 $(TARGET)/mkfs: src/mkfs/mkfs.c src/mkfs/mkfs.h | $(TARGET)
 	gcc -std=gnu17 -Wall -Wextra -Werror -O2 -D_FILE_OFFSET_BITS=64 $< -o $@
 
@@ -138,6 +166,11 @@ FORCE:
 ifeq ($(PLATFORM),qemu)
 run: build
 	$(QEMU) $(QEMUOPTS)
+
+# 交互入口单独使用 shell/ 子目录及磁盘，默认 run 仍执行原测试。
+.PHONY: shell
+shell:
+	$(MAKE) run TEST=shell
 
 # 调试目标：启动带GDB调试的QEMU
 debug: $(ELFKernel) .gdbinit
@@ -224,3 +257,14 @@ $(ELFKernel): $(KernelOBJ) $(KERNEL_LD) | $(TARGET)
 # 清理目标：删除输出目录
 clean:
 	rm -rf target
+
+.PHONY: check
+check:
+	python3 tools/test-fs.py lab9
+
+.PHONY: check-demo
+check-demo:
+	python3 tools/check-ramdisk.py
+	python3 tools/test-fs.py lab9-ram
+	python3 tools/test-shell.py --ramdisk
+	python3 tools/test-shell.py

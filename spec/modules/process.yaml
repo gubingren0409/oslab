@@ -5,8 +5,8 @@ owns:
 - src/kernel/proc/type.h
 - src/kernel/proc/method.h
 state:
-  proc_list: NPROC个进程槽；UNUSED、EMBRYO、SLEEPING、RUNNABLE、RUNNING、ZOMBIE状态由各自proc.lock保护。
-  proc_t: 包含lock、state、pid、parent、exit_code、sleep_space、kstack、pgtbl、trapframe、heap_top、ustack_npage、mmap、context、name。
+  proc_list: N_PROC 个进程槽；UNUSED、EMBRYO、SLEEPING、RUNNABLE、RUNNING、ZOMBIE状态由各自proc.lock保护。
+  proc_t: 包含 cwd、open_file、heap_base、lock、state、pid、parent、exit_code、sleep_space、kstack、pgtbl、trapframe、heap_top、ustack_npage、mmap、context、name。
   cpus: 每hart的cpu_t含当前proc、scheduler上下文、noff中断关闭嵌套数和intena最外层关闭前的使能状态。
   context_t: 按ra、sp、s0至s11顺序存放14个uint64，与swtch的保存恢复布局一致。
   user_trapframe_t: 36个uint64依次为kernel_satp、kernel_sp、kernel_trap、epc、kernel_hartid、ra、sp、gp、tp、t0、t1、t2、s0、s1、a0至a7、s2至s11、t3至t6；与trampoline偏移一致。
@@ -19,7 +19,7 @@ rules:
 - 需要同时持有wait_lock和进程锁时，必须先获取wait_lock；不得持进程锁等待wait_lock。
 - scheduler与被调度进程跨swtch交接同一进程锁；重新运行的进程按当前hart恢复中断记账，不假定仍在原hart。
 - cpus.noff/intena由lock模块维护；proc_init不得在已有中断嵌套或持锁期间清零它们。
-- 进程退出只发布ZOMBIE；wait负责释放用户页、页表页、trapframe和mmap节点，内核栈保留给进程槽复用。
+- 进程先关闭描述符并归还 cwd，再进入 wait 锁内发布 ZOMBIE。wait 回收地址空间、trapframe 与 mmap 节点，内核栈保留给进程槽复用。
 functions:
   'void proc_init(void);':
     pre:

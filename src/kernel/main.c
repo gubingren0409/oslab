@@ -29,7 +29,7 @@ void main(void)
         kvm_init();
         proc_init();
         trap_kernel_init();
-#if FS_ENABLED && !defined(VISIONFIVE2)
+#if FS_ENABLED && !defined(OSLAB_RAMDISK) && !defined(VISIONFIVE2)
         virtio_disk_init();
 #endif
 

@@ -139,7 +139,7 @@ void external_interrupt_handler()
     if (irq == 0)
         return;
 
-#if FS_ENABLED
+#if FS_ENABLED && !defined(OSLAB_RAMDISK)
 #ifdef VISIONFIVE2
     if (irq == SDIO_IRQ) {
         sdio_disk_intr();

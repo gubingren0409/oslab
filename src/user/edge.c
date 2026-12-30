@@ -86,6 +86,15 @@ void main(int argc,char **argv)
     CHECK(sys_unlink(".")== (uint32)-1 && sys_unlink("..")== (uint32)-1);
     CHECK(!sys_chdir("/") && !sys_unlink("/edge_dir/sub") && !sys_unlink("/edge_dir"));
 
+    /* A removed cwd stays referenced until chdir, but has no reachable children. */
+    CHECK(!sys_mkdir("/gone") && !sys_chdir("/gone") && !sys_unlink("/gone"));
+    CHECK(sys_open("lost",OPEN_CREATE|OPEN_WRITE)==(uint32)-1);
+    CHECK(sys_mkdir("lost-dir")== (uint32)-1);
+    CHECK(sys_link("/test_1","lost-link")== (uint32)-1);
+    CHECK(sys_print_cwd()==(uint32)-1 && !sys_chdir("/"));
+    CHECK(!sys_mkdir("/gone") && !sys_unlink("/gone"));
+    fprintf(STDOUT,"LAB9_REMOVED_CWD_PASS\n");
+
     uint32 held[10]; int count=0;
     while(count<10 && (held[count]=sys_dup(STDOUT))!=(uint32)-1) count++;
     CHECK(count==7);

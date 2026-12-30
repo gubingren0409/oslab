@@ -28,7 +28,9 @@ static void sb_print()
 void fs_init()
 {
 #if FS_ENABLED
-#ifdef VISIONFIVE2
+#ifdef OSLAB_RAMDISK
+    printf("RAMDISK: volatile filesystem, no storage I/O\n");
+#elif defined(VISIONFIVE2)
     if (!SDIO_FS_FIRST_SECTOR || !SDIO_FS_SECTORS) {
         printf("FS unavailable: configure a dedicated SDIO partition first\n");
         return;
