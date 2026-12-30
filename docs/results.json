@@ -1,0 +1,60 @@
+{
+  "mode": "full",
+  "labs": [
+    {
+      "lab": 9,
+      "status": "PASS",
+      "source": "9ae1cef5ea34829659d8ec3735fda8dc2fd729d6"
+    },
+    {
+      "lab": 8,
+      "status": "PASS",
+      "source": "5abf85efce1b05c173634ff2bf327483c29ca5bb"
+    },
+    {
+      "lab": 7,
+      "status": "PASS",
+      "source": "37f58095961acb0577fe5213d38b7beacf8a367e"
+    },
+    {
+      "lab": 6,
+      "status": "PASS",
+      "source": "04f8028c4f5311b555cbd31e4bb4d7e3f7c821db"
+    },
+    {
+      "lab": 5,
+      "status": "PASS",
+      "source": "ad8c899c12e63bc0e45803517789f6774e216051"
+    },
+    {
+      "lab": 4,
+      "status": "PASS",
+      "source": "58cc57b4f443fc8519198892e850024b1cb8bece"
+    },
+    {
+      "lab": 3,
+      "status": "PASS",
+      "source": "b399eb080004b9d8c411d10c8ba35561bec2151d"
+    },
+    {
+      "lab": 2,
+      "status": "PASS",
+      "source": "79ae4440525c5f1a42d2b95bd2a4a1c6e28b4e87"
+    },
+    {
+      "lab": 1,
+      "status": "PASS",
+      "source": "c47a27a4db0b01bfcd4477f7375e6bc86ad4edd9",
+      "efi": "PASS"
+    }
+  ],
+  "uboot_sha256": "3342bc7f772467e46d06bb15dfdfaedf8148eabde4975ed5aeb3d4e64ca2a3a1",
+  "tools": {
+    "make": "GNU Make 4.3",
+    "riscv64-linux-gnu-gcc": "riscv64-linux-gnu-gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
+    "riscv64-linux-gnu-ld": "GNU ld (GNU Binutils for Ubuntu) 2.38",
+    "qemu-system-riscv64": "QEMU emulator version 5.1.0",
+    "gdb-multiarch": "GNU gdb (Ubuntu 12.1-0ubuntu1~22.04.2) 12.1",
+    "python3": "Python 3.10.12"
+  }
+}

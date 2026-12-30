@@ -1,0 +1,88 @@
+
+oslab$ cat /fat/docs/note.txt|wc
+2 8 44
+oslab$ free
+free pages: kernel=819 user=31046 bytes/page=4096 largest_kernel_block=512
+oslab$ cat /fat/docs/note.txt >report
+oslab$ echo complete >>report
+oslab$ cat report
+read from FAT12
+write to the lab filesystem
+complete
+oslab$ wc <report
+3 9 53
+oslab$ free
+free pages: kernel=819 user=31046 bytes/page=4096 largest_kernel_block=512
+oslab$ demo
+
+[1] /cowtest
+before fork free_user_pages=30909
+fork pages=128 shared=128 extra_user_pages=2
+store=1 read_pages=3 copies=4
+wait balance kernel=0 user=0
+COW_PASS nested=3 independent=1 last_owner=1 pages_restored=128
+
+[2] /maptest
+map bytes=13000 reserved=4 resident=2 zero_tail=1
+MAP_PASS private=1 split=1 close_unlink=1 same_inode=1
+
+[3] /schedtest
+cpu q0=1 q1=2 q2=4 runs=4 demotions=2
+wake level=1 promotions=1
+MLFQ_PASS workers=5 boosts=0 restored=1
+
+[4] /pipetest
+PIPE_PASS records=192 bytes=14016 eof=1 close=1 restored=1
+
+[5] /iotest
+IO_PASS writers=2 records=48 bytes=49152 truncate=3 links=2
+
+[6] /ktest
+KTHREAD_PASS workers=4 rounds=8 offset=4 child=91 restored=1
+
+[7] /fattest
+FAT_PASS bytes=9001 map=3 readonly=1 dotdot=1
+
+DEMO_PASS checks=7 user_pages_restored=1
+exit 0
+oslab$ wc <report
+3 9 53
+oslab$ free
+free pages: kernel=818 user=31046 bytes/page=4096 largest_kernel_block=512
+oslab$ demo
+
+[1] /cowtest
+before fork free_user_pages=30909
+fork pages=128 shared=128 extra_user_pages=2
+store=1 read_pages=3 copies=4
+wait balance kernel=0 user=0
+COW_PASS nested=3 independent=1 last_owner=1 pages_restored=128
+
+[2] /maptest
+map bytes=13000 reserved=4 resident=2 zero_tail=1
+MAP_PASS private=1 split=1 close_unlink=1 same_inode=1
+
+[3] /schedtest
+cpu q0=1 q1=2 q2=4 runs=4 demotions=2
+wake level=1 promotions=1
+MLFQ_PASS workers=5 boosts=0 restored=1
+
+[4] /pipetest
+PIPE_PASS records=192 bytes=14016 eof=1 close=1 restored=1
+
+[5] /iotest
+IO_PASS writers=2 records=48 bytes=49152 truncate=3 links=2
+
+[6] /ktest
+KTHREAD_PASS workers=4 rounds=8 offset=4 child=91 restored=1
+
+[7] /fattest
+FAT_PASS bytes=9001 map=3 readonly=1 dotdot=1
+
+DEMO_PASS checks=7 user_pages_restored=1
+exit 0
+oslab$ wc <report
+3 9 53
+oslab$ free
+free pages: kernel=818 user=31046 bytes/page=4096 largest_kernel_block=512
+oslab$ 

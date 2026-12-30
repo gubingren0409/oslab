@@ -1,0 +1,87 @@
+{
+  "lab5": {
+    "result": {
+      "binary": "lab5-selftest.bin",
+      "bytes": 31328,
+      "sha256": "f20df3c8df802791282e01a32a897043283335644e5eb4f82fbced2fe58c7cae",
+      "crc32": "ea96192e",
+      "observation": {
+        "boot_hart": 1,
+        "active_harts": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "timer_delta": 8023329,
+        "timer_ticks": 20,
+        "timer_interval": 400000,
+        "uart_irq": 32,
+        "uart_hart": 4
+      },
+      "log_sha256": "a7d8b32e507f92ea448dd9117e51a0e700342798c6896f1c9d896fea720e26b1"
+    },
+    "raw_bytes": 6276,
+    "private_raw_sha256": "742e166eb2d5a1e16918d26657c648e0625a0ec49dd1fec7ef2bb3ddbcd586e4",
+    "included_offset": 4636
+  },
+  "lab6": {
+    "result": {
+      "binary": "lab6-selftest.bin",
+      "bytes": 32096,
+      "sha256": "39e84c2c5cec230e5ae09460463b3b9d2bdf8b5a623671e89cf62b442530f87c",
+      "crc32": "6ab26c96",
+      "observation": {
+        "boot_hart": 1,
+        "active_harts": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "timer_delta": 8015337,
+        "timer_ticks": 20,
+        "timer_interval": 400000,
+        "uart_irq": 32,
+        "uart_hart": 4
+      },
+      "log_sha256": "469f34b86f1df1d55217ca882b4a9781b6b505ac91120368709dae6cd637533c"
+    },
+    "raw_bytes": 9288,
+    "private_raw_sha256": "5ecbdcc0682f267a24bb302edb8ddc481376aaed2357fca63d57fd33922a8919",
+    "included_offset": 7535
+  },
+  "plus": {
+    "result": {
+      "binary": "lab9-plus.bin",
+      "bytes": 1274288,
+      "sha256": "c8e5d5ba34fe8941e9a4f2d15d7c22633936494ba7eed0172d2ae1e86008da66",
+      "crc32": "719b7aa7",
+      "observation": {
+        "active_harts": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "commands": 5,
+        "checks": [
+          "COW",
+          "MAP",
+          "MLFQ",
+          "PIPE",
+          "IO",
+          "KTHREAD",
+          "FAT",
+          "DEMO"
+        ],
+        "crc32": "719b7aa7",
+        "media": "RAM"
+      },
+      "log_sha256": "b17664757e0e6f0931211f61cb0ade808da088cc0dc348b879b5a32466e31c64"
+    },
+    "raw_bytes": 10301,
+    "private_raw_sha256": "3ca0fb6bfa328f2c12143f441df532765d5b13ba477d4a6d05d16dc10a428d92",
+    "included_offset": 7535
+  }
+}

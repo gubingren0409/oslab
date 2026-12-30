@@ -2,29 +2,29 @@
 
 ## 何时需要接板
 
-Lab5 明确要求把任务 1–5 带到 VisionFive 2。已有当时的 4 份 Lab5 和 9 份 Lab6 实板串口记录。当前镜像应按新版本独立记录。若要在最后验收补一条新证据，优先启动 `lab5-selftest.bin`。Lab9 的内存盘 Shell 是可选展示。
+Lab5 要求把任务 1–5 带到 VisionFive 2。[本次实板报告](vf2/README.md)保留了 Lab5、Lab6 主自测和 Lab9 拓展的真实记录。只复核记录时无需接板。此前的 4 次 Lab5 和 9 次 Lab6 运行属于历史版本。
 
 Lab7–9 的默认持久性验证使用 QEMU VirtIO。该板的 Ubuntu TF 卡没有给实验确认过的独立数据分区。保持 `SDIO_FS_FIRST_SECTOR=0` 和 `SDIO_FS_SECTORS=0`。Lab9 的 RAM 镜像不会初始化板载块设备，重启丢失数据。它不能证明 SDIO 持久化。
 
 ## 两种操作方式
 
-完成下节接线后，可以选用[串口助手](../checks/ram_boot.py)，也可以按第 2、3 节使用 minicom 手动传输。**不要让两种方式同时打开同一个串口**。助手仅适用于实验中原先使用的 VF2 v1.3B、4 GiB、原版 TF 卡、U-Boot 2021.10 与下述设备树。需 Ubuntu 上的 `python3-serial`、`psmisc` 和 `lrzsz`。串口原始记录可能含设备标识，保存在自己的实验目录内。
+完成下节接线后，可以选用[串口助手](vf2/boot.py)，也可以按第 2、3 节使用 minicom 手动传输。**不要让两种方式同时打开同一个串口**。助手仅适用于实验中原先使用的 VF2 v1.3B、4 GiB、原版 TF 卡、U-Boot 2021.10 与下述设备树。需 Ubuntu 上的 `python3-serial`、`psmisc` 和 `lrzsz`。串口原始记录可能含设备标识，保存在自己的实验目录内。
 
-从主分支根目录（离线版为 `branches/master`）执行。`r` 应指向本次课程检查的 `results` 目录。每条命令单独运行，`--out` 必须指定新文件。先只接串口，启动第一条命令，看到等待冷启动的提示再接独立电源。
+从主分支根目录执行。先用 `python3 -B verify.py --out results 5 6 9` 在不存在的结果目录构建镜像。`r` 指向这次输出。每条命令单独运行，`--out` 必须指定新文件。先只接串口，启动第一条命令，看到等待冷启动的提示再接独立电源。
 
 ```sh
-r=/path/to/results
-python3 -B checks/ram_boot.py --port /dev/ttyUSB0 --out probe.log
+r=results
+python3 -B docs/vf2/boot.py probe --port /dev/ttyUSB0 --out probe.log
 ```
 
 它等待原板的倒计时，按空格进入 U-Boot，检查内存保留区、板上固件、传输命令、SD 卷和 DTB 路径，然后停在 `StarFive #`。这个步骤不加载内核。确认输出与本板一致后，使用同一串口继续。
 
 ```sh
-python3 -B checks/ram_boot.py --port /dev/ttyUSB0 --resume \
-  --image "$r/lab-5/vf2/lab5-selftest.bin" --out lab5-new.log
+python3 -B docs/vf2/boot.py lab5 --port /dev/ttyUSB0 --resume \
+  --results "$r" --out lab5-new.log
 ```
 
-`--resume` 只用于已停在 U-Boot 提示符的情况。命令通过 YMODEM 把一个文件送入内存，核对传输长度、核验 CRC 及原 DTB 后再启动。助手不会保存环境变量或发出写介质命令。任何条件不符就保留日志停下，不要手工放过检查。切换实验内核前先按第 4 节安全断电，换用 `lab-6/vf2/lab6-selftest.bin` 或 `lab-9/vf2/lab9-plus.bin` 和新日志名。冷启动时去掉 `--resume`，依旧等助手提示后再给板供电。
+`--resume` 只用于已停在 U-Boot 提示符的情况。命令通过 YMODEM 把一个文件送入内存，核对传输长度、核验 CRC 及原 DTB 后再启动。助手不会保存环境变量或发出写介质命令。任何条件不符就保留日志停下，不要手工放过检查。切换实验内核前先按第 4 节安全断电，把 `lab5` 换成 `lab6` 或 `plus`，另选新日志名。冷启动时去掉 `--resume`，依旧等助手提示后再给板供电。
 
 ## 1　接线前完全断电
 
@@ -117,4 +117,4 @@ crc32 /fat/docs/chain.txt
 
 可用 `python3 -B checks/board.py "$r/lab-9/vf2/lab9-plus.bin" lab9-new.log` 离线复核。脚本检查 U-Boot 记录的内核范围和 CRC、四个硬件 hart、内存盘与 FAT12 挂载、七个子程序的通过标志和后四条命令的实际结果。一个日志只对应一次启动。串口回环、QEMU 以及单独的构建记录都不能代替实板测试。
 
-若是实验内核，等所有验收消息完成。在仅运行内存镜像且无介质写入时，先拔 Type-C，再拔 USB 串口。若已恢复板载 Ubuntu，先在板端正常执行 `sudo poweroff` 并等关机完成。两端断电后再拔线或拨动开关。历史 TF 直启曾出现过偶发 BootROM 读卡失败，不依赖自动复位完成连续切换。
+若是实验内核，等所有验收消息完成。在仅运行内存镜像且无介质写入时，先拔 Type-C，再拔 USB 串口。再次启动前等约 15 秒，先接回 USB 串口，等待提示再给板供电。若已恢复板载 Ubuntu，先在板端正常执行 `sudo poweroff` 并等关机完成。两端断电后再拔线或拨动开关。历史 TF 直启曾出现过偶发 BootROM 读卡失败，不依赖自动复位完成连续切换。
