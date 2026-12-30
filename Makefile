@@ -11,13 +11,20 @@ include common.mk
 
 # 沿用助教规定的 riscv64-linux-gnu 工具链。
 CPUNUM ?= 2
-ifeq ($(filter $(CPUNUM),1 2),)
-$(error Lab9 supports CPUNUM=1 or CPUNUM=2)
+PLUS ?= 0
+SUPPORTED_HARTS = 1 2
+ifeq ($(PLATFORM)-$(PLUS),qemu-1)
+SUPPORTED_HARTS += 4
+endif
+ifneq ($(words $(CPUNUM)),1)
+$(error select one CPUNUM)
+endif
+ifeq ($(filter $(SUPPORTED_HARTS),$(CPUNUM)),)
+$(error Lab9 supports CPUNUM=$(SUPPORTED_HARTS))
 endif
 # 两个平台的生成文件完全隔离。
 TARGET = target/$(PLATFORM)/lab9
 # Optional Lab9 extensions use their own objects and filesystem.
-PLUS ?= 0
 ifeq ($(PLUS),1)
 TARGET := $(TARGET)/plus
 CFLAGS += -DOSLAB_PLUS
@@ -309,6 +316,7 @@ check-plus:
 	python3 -B tools/test-fs.py lab9-ram --plus
 	python3 -B tools/test-fs.py lab9 --plus
 	python3 -B tools/test-shell.py --plus --ramdisk
+	python3 -B tools/test-shell.py --plus --ramdisk --four
 	python3 -B tools/test-shell.py --plus
 
 .PHONY: check-demo

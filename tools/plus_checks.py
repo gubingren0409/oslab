@@ -37,6 +37,8 @@ def first(send, stress):
     assert b"MAP_RO_FAULT_PASS\n" in observed and observed.endswith(b"same_inode=1\nexit 0\n")
     assert b"_FAIL" not in observed
     if stress:
+        raced = send(b"cowtest race", b"COW_RACE_PASS rounds=8 writers=6 pages=64")
+        assert b"_FAIL" not in raced and raced.endswith(b"pages_restored=128\nexit 0\n")
         partial = send(b"ktest check", b"KTHREAD_PARTIAL_PASS")
         assert re.search(rb"children=30 recovered=1\nKTHREAD_PASS .+\nexit 0\n$", partial), partial
         loaded = send(b"schedtest stress", b"MLFQ_PASS workers=22")
@@ -86,34 +88,67 @@ def cold(send):
     assert send(b"crc32 pipeline", b"9a09e17d") == b"9a09e17d  pipeline\nexit 0\n"
 
 
-def control(send):
-    eager = send(b"cowtest eager", b"EAGER_PASS nested=3 independent=1 pages_restored=128")
-    assert b"shared=0 " in eager and b"store=1 read_pages=3 copies=0" in eager
-    assert b"wait balance kernel=0 user=0" in eager and eager.endswith(b"exit 0\n")
-    rr = send(b"schedtest rr", b"RR_PASS workers=5 restored=1")
-    assert re.search(rb"cpu q0=\d+ q1=0 q2=0 runs=\d+ demotions=0", rr)
-    assert b"wake level=0 promotions=0" in rr and rr.endswith(b"exit 0\n")
+def control(send, mode):
+    if mode in ("control", "eager"):
+        eager_test(send)
+    else:
+        assert b"shared=128" in send(b"cowtest", b"COW_PASS")
+    if mode in ("control", "rr"):
+        rr_test(send)
+    else:
+        assert b"cpu q0=1 q1=2" in send(b"schedtest", b"MLFQ_PASS workers=5")
+    if mode == "plus":
+        return
     for cmd, marker in [(b"pipetest", b"PIPE_PASS"), (b"maptest check", b"MAP_POOL_PASS"),
-                        (b"iotest", b"IO_PASS")]:
+                        (b"iotest", b"IO_PASS"), (b"ktest", b"KTHREAD_PASS")]:
         result = send(cmd, marker)
         assert result.endswith(b"exit 0\n") and b"_FAIL" not in result
 
 
-def compare(harts, target, control):
+def eager_test(send):
+    eager = send(b"cowtest eager", b"EAGER_PASS nested=3 independent=1 pages_restored=128")
+    assert b"shared=0 " in eager and b"store=1 read_pages=3 copies=0" in eager
+    assert b"wait balance kernel=0 user=0" in eager and eager.endswith(b"exit 0\n")
+
+
+def rr_test(send):
+    rr = send(b"schedtest rr", b"RR_PASS workers=5 restored=1")
+    assert re.search(rb"cpu q0=\d+ q1=0 q2=0 runs=\d+ demotions=0", rr)
+    assert b"wake level=0 promotions=0" in rr and rr.endswith(b"exit 0\n")
+
+
+def compare(harts, matrix):
     # The two kernels run identical packed ELFs, not different test versions.
+    target = matrix["plus"]
     a = (target / "template.img").read_bytes()
-    assert a == (control / "template.img").read_bytes()
     report = dict(harts=harts, template_sha256=hashlib.sha256(a).hexdigest())
-    for mode, path in (("cow_mlfq", target), ("eager_rr", control)):
+    for mode, path in matrix.items():
+        assert (path / "template.img").read_bytes() == a, mode
         raw = (path / "first.log").read_bytes()
-        nums = re.findall(rb"fork pages=128 shared=(\d+) extra_user_pages=(\d+)", raw)
+        # Only compare the first two foreground programs after boot. Subsequent
+        # nested demo and stress runs have a different set of live processes.
+        first = raw.replace(b"\r", b"").split(b"oslab$ ")[1:3]
+        assert first[0].startswith(b"cowtest") and first[1].startswith(b"schedtest")
+        assert all(x.endswith(b"exit 0\n") and b"_FAIL" not in x for x in first)
+        nums = re.findall(rb"fork pages=128 shared=(\d+) extra_user_pages=(\d+)", first[0])
         assert len(nums) == 1
         shared, extra = map(int, nums[0])
-        report[mode] = dict(shared=shared, extra_user_pages=extra,
+        before, = re.findall(rb"before fork free_user_pages=(\d+)", first[0])
+        assert shared == (128 if mode in ("plus", "rr") else 0)
+        tick, = re.findall(rb"cpu q0=(\d+) q1=(\d+) q2=(\d+) runs=(\d+) demotions=(\d+)", first[1])
+        q0, q1, q2, runs, demotions = map(int, tick)
+        if mode in ("plus", "eager"):
+            assert (q0, q1, demotions) == (1, 2, 2) and q2 >= 4 and runs >= 4
+        else:
+            assert (q1, q2, demotions) == (0, 0, 0) and q0 >= 7 and runs >= 8
+        report[mode] = dict(shared=shared, extra_user_pages=extra, free_before=int(before),
+                            ticks=[q0, q1, q2], runs=runs, demotions=demotions,
                             log_sha256=hashlib.sha256(raw).hexdigest())
-    assert report["cow_mlfq"]["shared"] == 128 and report["eager_rr"]["shared"] == 0
-    delta = report["eager_rr"]["extra_user_pages"] - report["cow_mlfq"]["extra_user_pages"]
-    assert delta >= 128
-    report.update(saved_user_pages=delta, saved_bytes=delta*4096)
+    for eager, cow in (("eager", "plus"), ("control", "rr")):
+        delta = report[eager]["extra_user_pages"] - report[cow]["extra_user_pages"]
+        assert delta >= 128
+        overhead = report[eager]["free_before"] - report[cow]["free_before"]
+        report[cow].update(saved_user_pages=delta, saved_bytes=delta*4096,
+                           baseline_difference_pages=overhead, net_pages=delta-overhead)
     (target / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"PASS control {harts} harts; matched full user disk; difference {delta} pages")

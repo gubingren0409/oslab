@@ -2,7 +2,7 @@
 
 void main(int argc, char **argv)
 {
-    int fd = argc <= 2 ? input_fd(argv[1]) : -1;
+    int fd = argc == 1 || argc == 2 ? input_fd(argv[1]) : -1;
     if (fd < 0) {
         fprintf(STDERR, "usage: wc [FILE] or command | wc\n");
         sys_exit(2);

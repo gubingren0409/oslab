@@ -17,8 +17,10 @@ def boot(image, harts, cold, variant="base"):
     if variant != "base":
         import plus_checks
         opts.append("PLUS=1")
-        if variant == "control":
-            opts += ["COW=0", "MLFQ=0"]
+        if variant in ("control", "eager"):
+            opts.append("COW=0")
+        if variant in ("control", "rr"):
+            opts.append("MLFQ=0")
         if variant == "selftest":
             opts.append("SELFTEST=1")
     opts += ["RAMDISK=1"] if image is None else [f"DISKIMG={image}"]
@@ -66,12 +68,15 @@ def boot(image, harts, cold, variant="base"):
             assert sorted(re.findall(rb"cpu (\d+) is booting with OpenSBI!", banner)) == [
                 str(i).encode() for i in range(harts)]
             assert (b"RAMDISK: volatile" in banner) == (image is None), banner
-            if variant == "control":
-                plus_checks.control(send)
+            if variant in ("control", "eager", "rr"):
+                plus_checks.control(send, variant)
             elif variant == "selftest":
                 assert b"COW_ROLLBACK_PASS table_oom=1 split_oom=1 last_owner=1" in banner
                 assert b"MEMORY_SELFTEST_PASS" in banner
+                assert f"MMAP_CONCURRENCY_PASS harts={harts}".encode() in banner
             elif not cold:
+                if variant == "plus" and image is None:
+                    plus_checks.control(send, "plus")
                 send(b"help", b"cat FILE")
                 send(b"pwd", b"/\n")
                 send(b"ls", b"sh\n")
@@ -143,20 +148,25 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ramdisk", action="store_true", help="check reset to an empty workspace")
     parser.add_argument("--plus", action="store_true", help="also verify the optional Lab9 extensions")
+    parser.add_argument("--four", action="store_true", help="four-hart extension rehearsal on QEMU virt")
     args = parser.parse_args()
+    if args.four and not (args.plus and args.ramdisk):
+        parser.error("--four requires --plus --ramdisk")
     variant = "plus" if args.plus else "base"
     ram = args.ramdisk
     if not ram:
         CACHE.mkdir(parents=True, exist_ok=True)
-    for harts in (1, 2):
+    for harts in ((4,) if args.four else (1, 2)):
         image = None if ram else CACHE / f"sh-{harts}-{time.time_ns()}.img"
         target = boot(image, harts, False, variant)
         if ram:
             boot(None, harts, True, variant)
             if args.plus:
                 import plus_checks
-                control = boot(None, harts, False, "control")
-                plus_checks.compare(harts, target, control)
+                matrix = {"plus": target}
+                for mode in ("control", "eager", "rr"):
+                    matrix[mode] = boot(None, harts, False, mode)
+                plus_checks.compare(harts, matrix)
                 boot(None, harts, False, "selftest")
             print(f"PASS RAM shell {harts} harts, changes lost on reboot", flush=True)
             continue

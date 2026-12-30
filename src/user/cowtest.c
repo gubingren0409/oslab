@@ -55,6 +55,48 @@ static void writer(volatile uint8 *p, int before, bool eager)
     sys_exit(42);
 }
 
+// All children inherit the same pages. A pipe acts as a start gate without
+// imposing an order on the stores after release, including the parent's.
+static void race(volatile uint8 *p)
+{
+    enum { WRITERS = 5, ROUNDS = 8, HOT = 64 };
+    for (int round = 0; round < ROUNDS; round++) {
+        for (int i = 0; i < HOT; ++i)
+            p[i*PGSIZE] = i + round;
+        int gate[2];
+        CHECK(!sys_pipe(gate));
+        for (int w = 0; w < WRITERS; w++) {
+            int pid = sys_fork();
+            CHECK(pid >= 0);
+            if (!pid) {
+                char go;
+                CHECK(!sys_close(gate[1]) && sys_read(gate[0], 1, &go) == 1);
+                CHECK(!sys_close(gate[0]) && go == 'x');
+                for (int i = 0; i < HOT; ++i) {
+                    CHECK(p[i*PGSIZE] == i + round);
+                    p[i*PGSIZE] = 100 + w;
+                }
+                for (int i = HOT-1; i >= 0; --i)
+                    CHECK(p[i*PGSIZE] == 100 + w);
+                CHECK(!sys_munmap((uint64)p, (HOT/2)*PGSIZE));
+                sys_exit(0);
+            }
+        }
+        CHECK(info(p) == (VM_COW | (WRITERS+1)));
+        CHECK(!sys_close(gate[0]) && sys_write(gate[1], WRITERS, "xxxxx") == WRITERS);
+        CHECK(!sys_close(gate[1]));
+        for (int i = 0; i < HOT; ++i)
+            p[i*PGSIZE] = 200;
+        for (int i = 0; i < WRITERS; ++i) {
+            uint32 status;
+            CHECK((int)sys_wait(&status) > 0 && status == 0);
+        }
+        for (int i = 0; i < HOT; ++i)
+            CHECK(p[i*PGSIZE] == 200 && info(p+i*PGSIZE) == (VM_WRITE | 1));
+    }
+    fprintf(STDOUT, "COW_RACE_PASS rounds=%d writers=%d pages=%d\n", ROUNDS, WRITERS+1, HOT);
+}
+
 void main(int argc, char **argv)
 {
     bool eager = argc == 2 && !strncmp(argv[1], "eager", 6);
@@ -70,6 +112,7 @@ void main(int argc, char **argv)
         p[i * PGSIZE] = i + 1;
     int k = info(VM_FREE_KERNEL), u = info(VM_FREE_USER);
     CHECK(u == start - PAGES);
+    fprintf(STDOUT, "before fork free_user_pages=%d\n", u);
     int pid = sys_fork();
     CHECK(pid >= 0);
     if (!pid)
@@ -84,6 +127,10 @@ void main(int argc, char **argv)
         CHECK(info(p) == (VM_COW | 1));
     p[0] = 23;
     CHECK(info(p) == (VM_WRITE | 1) && info(VM_FREE_USER) == u);
+    if (argc == 2 && !strncmp(argv[1], "race", 5)) {
+        race(p);
+        CHECK(info(VM_FREE_KERNEL) == k && info(VM_FREE_USER) == u);
+    }
     CHECK(!sys_munmap((uint64)p, PAGES * PGSIZE));
     CHECK(info(p) == -1 && info(VM_FREE_USER) == start);
     if (eager)
