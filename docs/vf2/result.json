@@ -1,0 +1,30 @@
+{
+  "branch": "lab-6",
+  "source": "04f8028c4f5311b555cbd31e4bb4d7e3f7c821db",
+  "date": "2026-12-30",
+  "log": "lab6.txt",
+  "result": {
+    "binary": "lab6-selftest.bin",
+    "bytes": 32096,
+    "sha256": "39e84c2c5cec230e5ae09460463b3b9d2bdf8b5a623671e89cf62b442530f87c",
+    "crc32": "6ab26c96",
+    "observation": {
+      "boot_hart": 1,
+      "active_harts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "timer_delta": 8015337,
+      "timer_ticks": 20,
+      "timer_interval": 400000,
+      "uart_irq": 32,
+      "uart_hart": 4
+    },
+    "log_sha256": "469f34b86f1df1d55217ca882b4a9781b6b505ac91120368709dae6cd637533c"
+  },
+  "raw_bytes": 9288,
+  "private_raw_sha256": "5ecbdcc0682f267a24bb302edb8ddc481376aaed2357fca63d57fd33922a8919",
+  "included_offset": 7535
+}

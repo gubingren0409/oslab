@@ -3,7 +3,7 @@
 - 学生：谷秉仁
 - 实验分支：`lab-6`
 - 课程框架：`course/lab6@7effc117`，在本地 Lab5 实现之上增量接入。
-- 完成状态  QEMU 已复核，VF2 镜像已构建。实板记录对应下文注明的历史版本。
+- 完成状态  QEMU 回归和 VisionFive 2 四核主自测均已通过。
 
 ## 验收入口
 
@@ -11,9 +11,17 @@
 
 运行 `make check`，单核和双核分别检查普通父子进程、两轮 fork、槽位耗尽与恢复、睡眠锁和首进程退出。测试要求等待期间其他进程已经获得调度，并核对每个启用核的定时中断、共享 tick 和 UART。`make -j4 run` 单独展示父进程收到退出码 1234。
 
-### 实板记录的版本
+## VisionFive 2 实测（2026 年 12 月 30 日）
 
-[历史串口目录](docs/validation/serial)包含 5 次主用例启动和 4 次专项启动。5 个测试镜像均可从 `de8ec0d3` 重建，SHA-256 与[归档记录](docs/validation/vf2-results.json)一致。`make -j4 build PLATFORM=vf2 TEST=lab6 SELFTEST=1` 生成当前版本自测镜像。当前副本已完成 QEMU 和 VF2 构建检查，尚未在该板重新执行。
+我在 VisionFive 2 v1.3B 上用 U-Boot 将 `lab6-selftest.bin` 加载到内存。接收 32,096 字节，板端 CRC32 为 `6ab26c96`。从 `04f8028c4f53` 对应的源码重新构建，字节数和 SHA-256 均与上板文件一致。[串口原文节选](docs/vf2/lab6.txt)从 `loady` 开始，保留接收、CRC、启动和检查输出。[镜像与日志摘要](docs/vf2/result.json)提供完整校验值。
+
+hart 1 启动，四个 hart 均完成定时器检查，20 个 tick 的计时差为 8,015,337。hart 4 响应串口中断 32。
+
+[用户测试](tests/user/lab6.c#L50)主动读取零地址，PID 3 的 `load page fault` 是预期异常。父进程核对退出状态，随后另一子进程在休眠者唤醒前完成工作。`LAB6_RUNNABLE_WHILE_SLEEP`、`LAB6_SLEEP_WAKE` 和 `LAB6_PASS` 依次出现。一次冷启动在 BootROM 读卡时超时，未传输内核。完整断电重试后通过。此次只验证主自测，四个历史专项的记录单独保留。
+
+### 早期版本的实板记录
+
+[历史串口目录](docs/validation/serial)包含 5 次主用例启动和 4 次专项启动。5 个测试镜像均可从 `de8ec0d3` 重建，SHA-256 与[归档记录](docs/validation/vf2-results.json)一致。`make -j4 build PLATFORM=vf2 TEST=lab6 SELFTEST=1` 生成当前版本自测镜像。本次自测与早期专项分别记录。
 
 [课程任务原文](https://gitee.com/christinaaa/ecnu-oslab-2026-task/blob/lab6/README.md) · [本阶段设计约定](spec/design.yaml)。
 
@@ -104,7 +112,7 @@ interval=400000，20 个共享 tick 的 time 差为 8007371。
 | 四核睡眠锁竞争与互斥 | LAB6_LOCKS_PASS |
 | 首进程退出、其他进程继续运行 | LAB6_INITEXIT_PASS |
 
-共 9 次 VF2 运行，分场景 JSON 和串口日志位于 board-setup/logs。
+早期 9 次 VF2 运行的原始记录见[历史串口目录](docs/validation/serial)。
 结构化结果及镜像校验值见 docs/validation/vf2-results.json。
 另在 VMware 的默认双核 QEMU 镜像验证演示程序：子进程 sleep(30) 后退出，
 父进程打印 parent: child exit status=1234。该运行未启用 SELFTEST。
