@@ -31,6 +31,7 @@ static uint64 (*const syscalls[])(void) = {
     [SYS_ps] = sys_ps,
     [SYS_pipe] = sys_pipe,
     [SYS_dup2] = sys_dup2,
+    [SYS_getcwd] = sys_getcwd,
 #endif
 #ifdef OSLAB_LEGACY_TEST
     [SYS_print_str] = sys_print_str,

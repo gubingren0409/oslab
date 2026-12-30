@@ -1,8 +1,13 @@
 #include "help.h"
+#ifdef OSLAB_PLUS
+#include "sys.h"
+#include "pipeline.h"
+#endif
 
 /* One directory fits in one block. Keep it off the user stack. */
 static dentry_t entries[BLOCKSIZE / sizeof(dentry_t)];
 
+#ifndef OSLAB_PLUS
 static int split(char *line, char **argv)
 {
     int argc = 0;
@@ -25,6 +30,8 @@ static int split(char *line, char **argv)
     argv[argc] = NULL;
     return argc;
 }
+
+#endif
 
 static int list(int fd)
 {
@@ -87,7 +94,7 @@ static int write_line(char *path, char *text, bool append)
 }
 
 /* The device prefixes every write to fd 2 with ERROR. Emit each message once. */
-static void failed(char *name)
+void failed(char *name)
 {
     char suffix[] = " failed\n";
     char line[MAXLEN_STR + sizeof(suffix)];
@@ -97,6 +104,7 @@ static void failed(char *name)
     stderr(line, n + sizeof(suffix) - 1);
 }
 
+#ifndef OSLAB_PLUS
 static int external(char **argv)
 {
     int pid = sys_fork();
@@ -114,17 +122,55 @@ static int external(char **argv)
     return 0;
 }
 
-static int execute(int n, char **v)
+#endif
+
+int builtin(int n, char **v)
 {
     char *cmd = v[0];
     if (!strncmp(cmd, "help", 5)) {
         fprintf(STDOUT, "pwd | cd DIR | ls [DIR] | mkdir DIR | cat FILE | stat FILE\n"
                 "write FILE 'text' (empty file) | append FILE 'text' | ln SRC DST | rm PATH\n"
                 "PATH [ARGS...] runs an ELF, e.g. /test_1 hello | exit\n");
+#ifdef OSLAB_PLUS
+        fprintf(STDOUT, "echo, ps, wc, grep TEXT, free, cowtest, schedtest, pipetest\n"
+                "up to 4 stages   cat ABCD.txt | wc   ls | grep test > names\n"
+                "input <   replace >   append >>   quote literal operators\n");
+#endif
         return 0;
     }
+#ifdef OSLAB_PLUS
+    if (!strncmp(cmd, "echo", 5)) {
+        for (int i = 1; i < n; i++)
+            fprintf(STDOUT, "%s%s", i > 1 ? " " : "", v[i]);
+        return stdout("\n", 1) == 1 ? 0 : -1;
+    }
+    if (!strncmp(cmd, "free", 5)) {
+        fprintf(STDOUT, "free pages: kernel=%d user=%d bytes/page=4096\n",
+                (int)syscall(SYS_vmstat, VM_FREE_KERNEL), (int)syscall(SYS_vmstat, VM_FREE_USER));
+        return 0;
+    }
+    if (!strncmp(cmd, "pwd", 4)) {
+        char path[MAXLEN_STR + 1];
+        if (n != 1 || syscall(SYS_getcwd, path, sizeof(path)) < 0)
+            return -1;
+        fprintf(STDOUT, "%s\n", path);
+        return 0;
+    }
+    if (!strncmp(cmd, "cat", 4) && n == 1) {
+        file_stat_t st;
+        if (!sys_fstat(STDIN, &st) && st.type != TYPE_DATA)
+            return -1;
+        char data[256];
+        uint32 bytes;
+        while ((bytes = sys_read(STDIN, sizeof(data), data)))
+            if (stdout(data, bytes) != bytes)
+                return -1;
+        return 0;
+    }
+#else
     if (!strncmp(cmd, "pwd", 4))
         return n == 1 ? sys_print_cwd() : -1;
+#endif
     if (!strncmp(cmd, "cd", 3))
         return n == 2 ? sys_chdir(v[1]) : -1;
     if (!strncmp(cmd, "mkdir", 6))
@@ -139,13 +185,20 @@ static int execute(int n, char **v)
         return n == 3 ? sys_link(v[1], v[2]) : -1;
     if (!strncmp(cmd, "rm", 3))
         return n == 2 ? sys_unlink(v[1]) : -1;
+#ifdef OSLAB_PLUS
+    return 1;  // external command
+#else
     return external(v);
+#endif
 }
 
 void main(void)
 {
-    char line[MAXLEN_STR + 1], *argv[ELF_MAXARGS + 1];
+    char line[MAXLEN_STR + 1];
     fprintf(STDOUT, "ECNU OSLab shell. Type help.\n");
+#ifdef OSLAB_PLUS
+    fprintf(STDOUT, "Lab9 extensions   try: cowtest, schedtest, pipetest, ps\n");
+#endif
     for (;;) {
         fprintf(STDOUT, "oslab$ ");
         int n = stdin(line, sizeof(line));
@@ -160,13 +213,19 @@ void main(void)
             continue;
         }
         line[n - 1] = 0;
+#ifdef OSLAB_PLUS
+        if (shell_line(line))
+            break;
+#else
+        char *argv[ELF_MAXARGS + 1];
         int argc = split(line, argv);
         if (argc < 0)
             fprintf(STDERR, "invalid arguments\n");
         else if (argc == 1 && !strncmp(argv[0], "exit", 5))
             break;
-        else if (argc && execute(argc, argv) < 0)
+        else if (argc && builtin(argc, argv) < 0)
             failed(argv[0]);
+#endif
     }
     fprintf(STDOUT, "shell exited\n");
     sys_exit(0);

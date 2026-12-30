@@ -26,6 +26,7 @@
 #define SYS_ps 24
 #define SYS_pipe 25
 #define SYS_dup2 26
+#define SYS_getcwd 27
 #define VM_FREE_USER 0
 #define VM_FREE_KERNEL 1
 #define VM_REFS 0xff

@@ -168,6 +168,18 @@ uint64 sys_chdir(void)
     inode_t *old=myproc()->cwd;
     myproc()->cwd=ip; inode_put(old); return 0;
 }
+#ifdef OSLAB_PLUS
+uint64 sys_getcwd(void)
+{
+    char path[STR_MAXLEN+1];
+    if (!fs_ready())
+        return -1;
+    uint32 pos = inode_to_path(myproc()->cwd, path, sizeof(path));
+    if (pos == (uint32)-1 || sizeof(path) - pos > arg_raw(1))
+        return -1;
+    return uvm_copyout(myproc()->pgtbl, arg_raw(0), (uint64)(path+pos), sizeof(path)-pos);
+}
+#endif
 uint64 sys_print_cwd(void)
 {
     char path[STR_MAXLEN+1];

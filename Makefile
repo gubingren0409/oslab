@@ -112,12 +112,16 @@ USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
 ifeq ($(TEST),shell)
 USER_PROGRAMS += sh
 ifeq ($(PLUS),1)
-USER_PROGRAMS += cowtest ps schedtest pipetest
+USER_PROGRAMS += cowtest ps schedtest pipetest wc grep
 endif
 endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))
 USER_PROGRAM_OBJS = $(addprefix $(TARGET)/user/,$(addsuffix .o,$(USER_PROGRAMS)))
 USER_LIBRARY = $(TARGET)/user/help.o $(TARGET)/user/syscall.o
+ifeq ($(PLUS),1)
+USER_PROGRAM_OBJS += $(TARGET)/user/pipeline.o
+$(TARGET)/user/sh.elf: $(TARGET)/user/pipeline.o
+endif
 DISK_PROGRAMS = $(USER_PROGRAM_ELFS)
 ifeq ($(PLUS),1)
 # Keep the unmodified ELF with DWARF for GDB. Only strip the filesystem copy.
@@ -255,7 +259,7 @@ $(USER_PROGRAM_OBJS) $(USER_LIBRARY): $(TARGET)/user/%.o: src/user/%.c | $(TARGE
 	$(CC) $(USER_CFLAGS) -c -o $@ $<
 
 $(TARGET)/user/%.elf: $(TARGET)/user/%.o $(USER_LIBRARY) user_test.ld | $(TARGET)
-	$(LD) $(LDFLAGS) -T user_test.ld $< $(USER_LIBRARY) -o $@
+	$(LD) $(LDFLAGS) -T user_test.ld $(filter %.o,$^) -o $@
 
 .PHONY: programs
 programs: $(USER_PROGRAM_ELFS)
