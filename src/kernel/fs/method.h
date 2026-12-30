@@ -61,6 +61,12 @@ uint32 inode_to_path(inode_t *ip, char *path, uint32 len);
 inode_t *path_create_inode(char *path, uint16 type, uint16 major, uint16 minor);
 uint32 path_link(char *oldpath, char *newpath);
 uint32 path_unlink(char *path);
+#ifdef OSLAB_PLUS
+void inode_truncate(inode_t *ip);
+int pipe_alloc(file_t **reader, file_t **writer);
+void pipe_close(struct pipe *p, bool writer);
+uint32 pipe_io(struct pipe *p, uint32 len, uint64 addr, bool write);
+#endif
 void file_init(void);
 file_t *file_alloc(void);
 file_t *file_open(char *path, uint32 mode);

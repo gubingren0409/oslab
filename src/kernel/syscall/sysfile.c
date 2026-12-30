@@ -54,7 +54,7 @@ uint64 sys_open(void)
 {
     char path[STR_MAXLEN+1];
     int fd=empty_fd();
-    if (!fs_ready() || fd<0 || arg_raw(1)>7 || arg_str(0,path,sizeof(path))<0) return -1;
+    if (!fs_ready() || fd<0 || arg_raw(1)>FILE_OPEN_MASK || arg_str(0,path,sizeof(path))<0) return -1;
     file_t *f=file_open(path,arg_raw(1));
     if (!f) return -1;
     myproc()->open_file[fd]=f; return fd;
@@ -91,6 +91,47 @@ uint64 sys_dup(void)
     if (!f || fd<0) return -1;
     myproc()->open_file[fd]=file_dup(f); return fd;
 }
+#ifdef OSLAB_PLUS
+uint64 sys_pipe(void)
+{
+    proc_t *p = myproc();
+    int fd[2], count = 0;
+    for (int i = 0; i < N_OPEN_FILE_PER_PROC && count < 2; i++)
+        if (!p->open_file[i])
+            fd[count++] = i;
+    uint64 dst = arg_raw(0);
+    if (count < 2 || !user_range(dst, sizeof(fd), PTE_W))
+        return -1;
+    file_t *r, *w;
+    if (pipe_alloc(&r, &w) < 0)
+        return -1;
+    if (uvm_copyout(p->pgtbl, dst, (uint64)fd, sizeof(fd)) < 0) {
+        file_close(r);
+        file_close(w);
+        return -1;
+    }
+    p->open_file[fd[0]] = r;
+    p->open_file[fd[1]] = w;
+    return 0;
+}
+
+uint64 sys_dup2(void)
+{
+    file_t *src = get_fd();
+    uint64 dst = arg_raw(1);
+    if (!src || dst >= N_OPEN_FILE_PER_PROC)
+        return -1;
+    file_t **slot = &myproc()->open_file[dst];
+    if (*slot != src) {
+        file_t *old = *slot;
+        *slot = file_dup(src);
+        if (old)
+            file_close(old);
+    }
+    return dst;
+}
+#endif
+
 uint64 sys_fstat(void)
 {
     file_t *f=get_fd();
@@ -100,7 +141,7 @@ uint64 sys_fstat(void)
 uint64 sys_get_dentries(void)
 {
     file_t *f=get_fd();
-    if (!f || !f->readable || arg_raw(2)>0xffffffffUL || !user_range(arg_raw(1),arg_raw(2),PTE_W)) return -1;
+    if (!f || !f->ip || !f->readable || arg_raw(2)>0xffffffffUL || !user_range(arg_raw(1),arg_raw(2),PTE_W)) return -1;
     inode_lock(f->ip);
     uint32 n=dentry_transmit(f->ip,arg_raw(1),arg_raw(2),true);
     inode_unlock(f->ip);

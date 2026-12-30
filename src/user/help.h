@@ -35,6 +35,13 @@ typedef enum {false = 0, true = 1} bool;
 #define OPEN_READ   0x02       // 打开文件时, 要求文件可读
 #define OPEN_WRITE  0x04       // 打开文件时, 要求文件可写
 
+#ifdef OSLAB_PLUS
+#define OPEN_TRUNC 8
+#define OPEN_APPEND 16
+int sys_pipe(int fd[2]);
+int sys_dup2(int from, int to);
+#endif
+
 #define LSEEK_SET     0        // file->offset = lseek_offset
 #define LSEEK_ADD     1        // file->offset += lseek_offset
 #define LSEEK_SUB     2        // file->offset -= lseek_offset

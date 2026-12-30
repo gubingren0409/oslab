@@ -79,10 +79,25 @@ static void free_tree(uint32 block, int level)
     }
     bitmap_free_block(block);
 }
+static void release_blocks(inode_t *ip)
+{
+    for (int i = 0; i < 13; i++) free_tree(ip->disk_info.index[i], i < 10 ? 0 : i < 12 ? 1 : 2);
+}
+#ifdef OSLAB_PLUS
+void inode_truncate(inode_t *ip)
+{
+    assert(sleeplock_holding(&ip->slk) && ip->disk_info.type == INODE_TYPE_DATA,
+           "truncate: regular file lock");
+    release_blocks(ip);
+    memset(ip->disk_info.index, 0, sizeof(ip->disk_info.index));
+    ip->disk_info.size = 0;
+    inode_rw(ip, true);
+}
+#endif
 void inode_delete(inode_t *ip)
 {
     assert(sleeplock_holding(&ip->slk) && !ip->disk_info.nlink, "inode_delete: linked/lock");
-    for (int i = 0; i < 13; i++) free_tree(ip->disk_info.index[i], i < 10 ? 0 : i < 12 ? 1 : 2);
+    release_blocks(ip);
     memset(&ip->disk_info, 0, sizeof(ip->disk_info));
     inode_rw(ip, true);
     bitmap_free_inode(ip->inode_num);

@@ -13,6 +13,10 @@ file_t *file_alloc(void)
     for (int i=0;i<N_FILE;i++) if (!table[i].ref) {
         table[i].ref=1; table[i].ip=NULL; table[i].offset=0;
         table[i].readable=table[i].writbale=false;
+#ifdef OSLAB_PLUS
+        table[i].pipe = NULL;
+        table[i].append = false;
+#endif
         spinlock_release(&table_lock); return &table[i];
     }
     spinlock_release(&table_lock); return NULL;
@@ -27,13 +31,30 @@ void file_close(file_t *f)
 {
     spinlock_acquire(&table_lock);
     assert(f && f->ref,"file_close: ref");
-    inode_t *ip=--f->ref ? NULL : f->ip;
+    if (--f->ref) {
+        spinlock_release(&table_lock);
+        return;
+    }
+    // The table slot may be reused as soon as table_lock is released.
+    inode_t *ip = f->ip;
+#ifdef OSLAB_PLUS
+    struct pipe *p = f->pipe;
+    bool writer = f->writbale;
+#endif
     spinlock_release(&table_lock);
+#ifdef OSLAB_PLUS
+    if (p)
+        pipe_close(p, writer);
+#endif
     inode_put(ip);
 }
 file_t *file_open(char *path, uint32 mode)
 {
-    if (!(mode&(FILE_OPEN_READ|FILE_OPEN_WRITE)) || (mode&~7u)) return NULL;
+    if (!(mode&(FILE_OPEN_READ|FILE_OPEN_WRITE)) || (mode&~FILE_OPEN_MASK)) return NULL;
+#ifdef OSLAB_PLUS
+    bool modify = mode & (FILE_OPEN_TRUNC | FILE_OPEN_APPEND);
+    if (modify && !(mode & FILE_OPEN_WRITE)) return NULL;
+#endif
     file_t *f=file_alloc();
     if (!f) return NULL;
     inode_t *ip=path_to_inode(path);
@@ -43,6 +64,13 @@ file_t *file_open(char *path, uint32 mode)
     bool ok=ip->disk_info.type==INODE_TYPE_DATA ||
         (ip->disk_info.type==INODE_TYPE_DIR && !(mode&FILE_OPEN_WRITE)) ||
         (ip->disk_info.type==INODE_TYPE_DIVICE && device_open_check(ip->disk_info.major,mode));
+#ifdef OSLAB_PLUS
+    if (modify && ip->disk_info.type != INODE_TYPE_DATA)
+        ok = false;
+    if (ok && (mode & FILE_OPEN_TRUNC))
+        inode_truncate(ip);
+    f->append = (mode & FILE_OPEN_APPEND) != 0;
+#endif
     inode_unlock(ip);
     if (!ok) { inode_put(ip); file_close(f); return NULL; }
     f->ip=ip; f->readable=(mode&FILE_OPEN_READ)!=0; f->writbale=(mode&FILE_OPEN_WRITE)!=0;
@@ -50,12 +78,22 @@ file_t *file_open(char *path, uint32 mode)
 }
 static uint32 file_io(file_t *f, uint32 len, uint64 addr, bool user, bool write)
 {
-    if (!f || !f->ip || (write ? !f->writbale : !f->readable)) return -1;
+    if (!f || (write ? !f->writbale : !f->readable)) return -1;
+#ifdef OSLAB_PLUS
+    if (f->pipe)
+        return user ? pipe_io(f->pipe, len, addr, write) : (uint32)-1;
+#endif
+    if (!f->ip) return -1;
     sleeplock_acquire(&f->io_lock);
     inode_t *ip=f->ip; inode_lock(ip);
     uint32 result=(uint32)-1;
     switch (ip->disk_info.type) {
     case INODE_TYPE_DATA:
+#ifdef OSLAB_PLUS
+        // Choose EOF while holding the inode lock across the entire write.
+        if (write && f->append)
+            f->offset = ip->disk_info.size;
+#endif
         result=write ? inode_write_data(ip,f->offset,len,(void *)addr,user) :
                        inode_read_data(ip,f->offset,len,(void *)addr,user);
         if (result!=(uint32)-1) f->offset+=result;

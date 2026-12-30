@@ -188,6 +188,13 @@ typedef struct dentry { char name[MAXLEN_FILENAME]; uint32 inode_num; } dentry_t
 #define FILE_OPEN_CREATE 1
 #define FILE_OPEN_READ 2
 #define FILE_OPEN_WRITE 4
+#ifdef OSLAB_PLUS
+#define FILE_OPEN_TRUNC 8
+#define FILE_OPEN_APPEND 16
+#define FILE_OPEN_MASK 31
+#else
+#define FILE_OPEN_MASK 7
+#endif
 #define FILE_LSEEK_SET 0
 #define FILE_LSEEK_ADD 1
 #define FILE_LSEEK_SUB 2
@@ -195,6 +202,10 @@ typedef struct dentry { char name[MAXLEN_FILENAME]; uint32 inode_num; } dentry_t
 typedef struct file {
     inode_t *ip;
     bool readable, writbale;
+#ifdef OSLAB_PLUS
+    bool append;
+    struct pipe *pipe;
+#endif
     uint32 offset, ref;
     sleeplock_t io_lock;
 } file_t;

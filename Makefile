@@ -112,12 +112,20 @@ USER_PROGRAMS = test_1 test_2 test_3 test_4 edge elfprobe fsprobe persistprobe
 ifeq ($(TEST),shell)
 USER_PROGRAMS += sh
 ifeq ($(PLUS),1)
-USER_PROGRAMS += cowtest ps schedtest
+USER_PROGRAMS += cowtest ps schedtest pipetest
 endif
 endif
 USER_PROGRAM_ELFS = $(addprefix $(TARGET)/user/,$(addsuffix .elf,$(USER_PROGRAMS)))
 USER_PROGRAM_OBJS = $(addprefix $(TARGET)/user/,$(addsuffix .o,$(USER_PROGRAMS)))
 USER_LIBRARY = $(TARGET)/user/help.o $(TARGET)/user/syscall.o
+DISK_PROGRAMS = $(USER_PROGRAM_ELFS)
+ifeq ($(PLUS),1)
+# Keep the unmodified ELF with DWARF for GDB. Only strip the filesystem copy.
+DISK_PROGRAMS = $(patsubst $(TARGET)/user/%,$(TARGET)/packed/%,$(USER_PROGRAM_ELFS))
+$(TARGET)/packed/%.elf: $(TARGET)/user/%.elf
+	@mkdir -p $(@D)
+	$(OBJCOPY) --strip-debug $< $@
+endif
 
 # 收集内核源代码文件（.c和.S汇编文件）
 KernelSourceFile = $(wildcard $(KernelPath)/*.c) $(wildcard $(KernelPath)/*.S)
@@ -142,8 +150,8 @@ endif
 
 ifeq ($(RAMDISK),1)
 # Only this generated template is replaced on rebuild. disk.img is never opened.
-$(TARGET)/kernel/fs/ramdisk.o: src/kernel/fs/ramdisk.S $(TARGET)/mkfs $(USER_PROGRAM_ELFS) | $(TARGET)
-	$(TARGET)/mkfs $(TARGET)/template-$$$$.img 256 256 $(USER_PROGRAM_ELFS) && mv $(TARGET)/template-$$$$.img $(TARGET)/template.img
+$(TARGET)/kernel/fs/ramdisk.o: src/kernel/fs/ramdisk.S $(TARGET)/mkfs $(DISK_PROGRAMS) | $(TARGET)
+	$(TARGET)/mkfs $(TARGET)/template-$$$$.img 256 256 $(DISK_PROGRAMS) && mv $(TARGET)/template-$$$$.img $(TARGET)/template.img
 	$(CC) $(CFLAGS) -DRAM_IMAGE=\"$(TARGET)/template.img\" -c -o $@ $<
 endif
 
@@ -163,8 +171,8 @@ print-target:
 ifeq ($(RAMDISK),1)
 disk: $(TARGET)/kernel/fs/ramdisk.o
 else
-disk: $(TARGET)/mkfs $(USER_PROGRAM_ELFS) | $(TARGET)
-	@test -e "$(DISKIMG)" || $(TARGET)/mkfs "$(DISKIMG)" 1310720 65536 $(USER_PROGRAM_ELFS)
+disk: $(TARGET)/mkfs $(DISK_PROGRAMS) | $(TARGET)
+	@test -e "$(DISKIMG)" || $(TARGET)/mkfs "$(DISKIMG)" 1310720 65536 $(DISK_PROGRAMS)
 endif
 $(TARGET)/mkfs: src/mkfs/mkfs.c src/mkfs/mkfs.h | $(TARGET)
 	gcc -std=gnu17 -Wall -Wextra -Werror -O2 -D_FILE_OFFSET_BITS=64 $< -o $@

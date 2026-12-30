@@ -179,6 +179,18 @@ uint32 sys_print_cwd()
 	return syscall(SYS_print_cwd);
 }
 
+#ifdef OSLAB_PLUS
+int sys_pipe(int fd[2])
+{
+    return syscall(SYS_pipe, fd);
+}
+
+int sys_dup2(int from, int to)
+{
+    return syscall(SYS_dup2, from, to);
+}
+#endif
+
 /*
 	新建硬链接
 	成功返回0, 失败返回-1
