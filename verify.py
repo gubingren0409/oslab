@@ -3,6 +3,7 @@
 import argparse
 from contextlib import redirect_stdout
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -93,6 +94,10 @@ def tasks(n, src, folder, out, smoke, uboot):
         run("make", "-s", "check-demo")
         run("make", "-s", "check-plus")
         run("make", "-s", "present")
+        if importlib.util.find_spec("yaml"):
+            run("make", "-s", "check-spec")
+        else:
+            print("PyYAML not installed. Optional Lab9 linked syscall check NOT RUN.")
         if all(shutil.which(x) or Path("/usr/sbin", x).is_file()
                for x in ("fsck.fat", "mkfs.fat", "mmd", "mcopy", "mtype")):
             run("python3", "-B", "tools/test-fat.py", "--external")

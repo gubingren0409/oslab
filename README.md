@@ -22,6 +22,8 @@ python3 verify.py
 
 完整检查还会编译 Lab1 的 UEFI 应用。若要实际从 U-Boot 加载，先按 `lab-1` 报告准备 `u-boot-qemu` 中的 RV64 S 态固件、`mtools` 和 `sgdisk`。执行 `python3 verify.py --uboot "$fw" 1`，去掉末尾的 `1` 可运行全部实验。`results.json` 单列 `efi`，不提供固件时只记 `BUILD_ONLY`。Lab2 选做实验随完整检查自动在单核、双核运行。
 
+在提供 PyYAML 的 Ubuntu 上，Lab9 完整检查还会调用 `make check-spec`。它按规格检查源码归属、预处理后的用户头文件和五个内核 ELF 中实际链接的系统调用表。输出见 `lab-9/target/spec/slots.json`。没有 PyYAML 时将明确标记该附加项未运行，课程启动与用户程序验证仍会执行。
+
 ## 按阶段查看
 
 | 分支与报告 | 核心内容 | 复核重点 |
