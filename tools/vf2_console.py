@@ -72,12 +72,13 @@ class Console:
         mark = self.mark()
         self.send(command + "; printf '\\n" + token + "=%s\\n' \"$?\"")
         deadline = time.monotonic() + timeout
-        password_sent = False
+        prompted = False
         while time.monotonic() < deadline:
             text = self.read(mark)
-            if not password_sent and re.search(r"(?m)^OSLAB_SUDO_PASSWORD:\s*$", text):
-                self.send("starfive")  # Public factory password of the course image.
-                password_sent = True
+            if not prompted and re.search(r"(?m)^OSLAB_SUDO_PASSWORD:\s*$", text):
+                print("Enter the board password directly in the vf2-serial terminal.", flush=True)
+                deadline = max(deadline, time.monotonic() + 60)
+                prompted = True
             result = re.search(r"(?m)^" + token + r"=(\d+)\s*$", text)
             if result:
                 if int(result.group(1)):

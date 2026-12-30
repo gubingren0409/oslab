@@ -9,3 +9,9 @@
 .gdbinit* text eol=lf
 Makefile text eol=lf
 *.md text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+# Preserve serial output byte for byte, including trailing UART padding.
+docs/validation/serial/*.txt -text whitespace=-trailing-space

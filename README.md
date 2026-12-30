@@ -3,7 +3,19 @@
 - 学生：谷秉仁
 - 实验分支：`lab-6`
 - 课程框架：`course/lab6@7effc117`，在本地 Lab5 实现之上增量接入。
-- 当前状态：VMware 单核、双核回归、双平台构建、VF2 专项及启动 hart 1～4 实板验收均已通过。
+- 完成状态  QEMU 已复核，VF2 镜像已构建。实板记录对应下文注明的历史版本。
+
+## 验收入口
+
+以下命令从 Ubuntu 中的 `lab-6` 根目录执行。整体验收从主分支运行 `python3 verify.py 6`，结果保存在自动创建的独立目录。
+
+运行 `make check`，单核和双核分别检查普通父子进程、两轮 fork、槽位耗尽与恢复、睡眠锁和首进程退出。测试要求等待期间其他进程已经获得调度，并核对每个启用核的定时中断、共享 tick 和 UART。`make -j4 run` 单独展示父进程收到退出码 1234。
+
+### 实板记录的版本
+
+[历史串口目录](docs/validation/serial)包含 5 次主用例启动和 4 次专项启动。5 个测试镜像均可从 `de8ec0d3` 重建，SHA-256 与[归档记录](docs/validation/vf2-results.json)一致。`make -j4 build PLATFORM=vf2 TEST=lab6 SELFTEST=1` 生成当前版本自测镜像。当前副本已完成 QEMU 和 VF2 构建检查，尚未在该板重新执行。
+
+[课程任务原文](https://gitee.com/christinaaa/ecnu-oslab-2026-task/blob/lab6/README.md) · [本阶段设计约定](spec/design.yaml)。
 
 ## 实验要求
 
@@ -15,8 +27,8 @@ fork/exit/wait、孤儿过继、sleep/wakeup、睡眠锁以及本阶段系统调
 ## 环境
 
 继续使用 VMware Ubuntu 22.04.5 中的既定工具链与 QEMU 5.1/OpenSBI 0.7。
-Windows `E:\oslab\oslab` 和 Ubuntu `/home/oslab/lab/oslab` 共用源码。
-未使用 Windows 或 WSL 代替实验编译环境。
+最终复核直接在虚拟机 ext4 文件系统的独立分支副本中完成。
+下文从本分支根目录开始。
 
 ## 设计与实现
 
@@ -80,7 +92,7 @@ VF2 基础用例已实际输出 LAB6_PASS：启动 hart=1，计算 hart 1～4 �
 MEMORY_SELFTEST_PASS、MMAP_CONCURRENCY_PASS harts=4、逐核 timer 和共享 tick 均通过；
 interval=400000，20 个共享 tick 的 time 差为 8007371。
 串口输入 A 返回 UART_SELFTEST_PASS irq=32 hart=4。
-日志位于 E:\oslab\board-setup\logs\lab6-direct.log 和 lab6-direct.json。
+日志原文见[串口记录](docs/validation/serial)。
 实板专项结果如下；每次运行均通过内存、并发节点池、四核 timer 与 UART 检查。
 
 | VF2 场景 | 实际结果 |
@@ -102,7 +114,6 @@ interval=400000，20 个共享 tick 的 time 差为 8007371。
 在 VMware Ubuntu 中执行：
 
 ```bash
-cd /home/oslab/lab/oslab
 make clean
 make -j2 build
 python3 tools/test-labs.py lab6
@@ -115,10 +126,10 @@ make debug
 默认用户程序fork一个子进程，子sleep(30)后exit(1234)，父wait并打印退出码。
 ELF入口、Image头、单/双核日志、UART及VF2上述实板场景均已核实。
 
-QEMU 原始日志位于 E:\oslab\board-setup\logs\lab6-qemu-*.log。
-开发板镜像已通过串口安装到 TF 卡的 /boot/oslab，原 Ubuntu 引导配置保留。
+最新 QEMU 输出由主分支 verify.py 保存在独立结果目录。
+历史开发板镜像通过串口安装到 TF 卡的 /boot/oslab，原 Ubuntu 引导配置保留。
 
-## 软件重启补充
+## 软件重启补充（此前专项实验）
 
 重启前恢复 PMIC 使用的 I²C5，正常运行和 panic 循环均接受串口 Ctrl+R。
 Lab6 正式镜像和 SELFTEST 镜像已在实板软件重启返回 U-Boot，原 VMware 环境的
