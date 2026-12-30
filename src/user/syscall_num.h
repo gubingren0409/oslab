@@ -28,6 +28,8 @@
 #define SYS_dup2 26
 #define SYS_getcwd 27
 #define SYS_mapfile 28
+#define SYS_filecrc 29
+#define CRC_MAX_FILES 4
 #define MAP_FILE_RO 0
 #define MAP_FILE_PRIVATE 1
 #define VM_FREE_USER 0

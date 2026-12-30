@@ -48,4 +48,5 @@ uint64 sys_pipe(void);
 uint64 sys_dup2(void);
 uint64 sys_getcwd(void);
 uint64 sys_mapfile(void);
+uint64 sys_filecrc(void);
 #endif

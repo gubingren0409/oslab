@@ -123,7 +123,7 @@ expected_paths = {"/", "/dev", "/ABCD.txt", "/abcd.txt"}
 if args.shell:
     programs.append("sh")
     if args.plus:
-        programs.extend("cowtest ps schedtest pipetest wc grep maptest iotest demo".split())
+        programs.extend("cowtest ps schedtest pipetest wc grep maptest iotest demo ktest crc32".split())
         expected_paths.add("/notes/pipeline")
     expected_paths.update({"/notes", "/notes/after"})
 elif args.fsprobe_only:

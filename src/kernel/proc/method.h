@@ -13,6 +13,8 @@ void proc_yield(void);
 void proc_tick(void);
 #ifdef OSLAB_PLUS
 int proc_snapshot(int index, uint64 addr);
+int kthread_start(const char *name, void (*entry)(void *), void *arg);
+void kthread_join(int pid);
 #endif
 #ifdef OSLAB_MLFQ
 void mlfq_init(void);

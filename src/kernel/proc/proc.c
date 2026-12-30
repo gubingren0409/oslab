@@ -88,12 +88,16 @@ void proc_free(proc_t *p)
     p->ustack_npage = 0;
     p->sleep_space = NULL;
     p->exit_code = 0;
-    p->name[0] = 0;
+    memset(p->name, 0, sizeof(p->name));
+#ifdef OSLAB_PLUS
+    p->kentry = NULL;
+    p->karg = NULL;
+#endif
     memset(&p->ctx, 0, sizeof(p->ctx));
     p->state = UNUSED;
 }
 
-proc_t *proc_alloc(void)
+static proc_t *alloc_slot(void)
 {
     for (int i = 0; i < N_PROC; i++)
     {
@@ -118,21 +122,28 @@ proc_t *proc_alloc(void)
         }
         p->pid = global_pid++;
         spinlock_release(&pid_lk);
-        p->tf = pmem_alloc(false);
-        if (p->tf != NULL)
-            p->pgtbl = proc_pgtbl_init((uint64)p->tf);
-        if (p->tf == NULL || p->pgtbl == NULL)
-        {
-            proc_free(p);
-            spinlock_release(&p->lk);
-            return NULL;
-        }
-        p->ctx.ra = (uint64)proc_return;
         p->ctx.sp = p->kstack + PGSIZE;
-        memmove(p->name, "process", 8);
         return p;
     }
     return NULL;
+}
+
+proc_t *proc_alloc(void)
+{
+    proc_t *p = alloc_slot();
+    if (!p)
+        return NULL;
+    p->tf = pmem_alloc(false);
+    if (p->tf)
+        p->pgtbl = proc_pgtbl_init((uint64)p->tf);
+    if (!p->tf || !p->pgtbl) {
+        proc_free(p);
+        spinlock_release(&p->lk);
+        return NULL;
+    }
+    p->ctx.ra = (uint64)proc_return;
+    memmove(p->name, "process", 8);
+    return p;
 }
 
 static void make_ready(proc_t *p)
@@ -179,6 +190,45 @@ void proc_make_first(void)
     spinlock_release(&p->lk);
 }
 
+static int publish(proc_t *child, proc_t *parent)
+{
+    int pid = child->pid;
+    // EMBRYO cannot run. Reacquire in wait_lk -> process order.
+    spinlock_release(&child->lk);
+    spinlock_acquire(&wait_lk);
+    spinlock_acquire(&child->lk);
+    child->parent = parent;
+    make_ready(child);
+    spinlock_release(&child->lk);
+    spinlock_release(&wait_lk);
+    return pid;
+}
+
+#ifdef OSLAB_PLUS
+static void kthread_entry(void)
+{
+    proc_t *p = myproc();
+    assert(p->kentry && !p->pgtbl && !p->tf, "kthread: user context");
+    spinlock_release(&p->lk);
+    intr_on();
+    p->kentry(p->karg);
+    proc_exit(0);
+}
+
+// Only kernel code supplies an entry point. The caller owns arg until join.
+int kthread_start(const char *name, void (*entry)(void *), void *arg)
+{
+    proc_t *p = alloc_slot();
+    if (!p)
+        return -1;
+    p->ctx.ra = (uint64)kthread_entry;
+    p->kentry = entry;
+    p->karg = arg;
+    memmove(p->name, name, MIN(strlen(name), sizeof(p->name)-1));
+    return publish(p, myproc());
+}
+#endif
+
 int proc_fork(void)
 {
     proc_t *parent = myproc();
@@ -220,17 +270,7 @@ int proc_fork(void)
     *child->tf = *parent->tf;
     child->tf->a0 = 0;
     memmove(child->name, parent->name, sizeof(child->name));
-    int pid = child->pid;
-
-    // EMBRYO 不可调度；先释放它的锁，再按 wait_lock -> proc.lock 发布。
-    spinlock_release(&child->lk);
-    spinlock_acquire(&wait_lk);
-    spinlock_acquire(&child->lk);
-    child->parent = parent;
-    make_ready(child);
-    spinlock_release(&child->lk);
-    spinlock_release(&wait_lk);
-    return pid;
+    return publish(child, parent);
 fail:
     proc_free(child);
     spinlock_release(&child->lk);
@@ -417,7 +457,7 @@ void proc_exit(int status)
     panic("proc_exit: resumed");
 }
 
-int proc_wait(uint64 user_addr)
+static int wait_child(uint64 user_addr, int target)
 {
     proc_t *parent = myproc();
     spinlock_acquire(&wait_lk);
@@ -430,6 +470,12 @@ int proc_wait(uint64 user_addr)
             if (p == proczero || p->parent != parent)
                 continue;
             spinlock_acquire(&p->lk);
+#ifdef OSLAB_PLUS
+            if (target ? p->pid != target || !p->kentry : p->kentry != NULL) {
+                spinlock_release(&p->lk);
+                continue;
+            }
+#endif
             have_child = true;
             if (p->state == ZOMBIE)
             {
@@ -456,3 +502,16 @@ int proc_wait(uint64 user_addr)
         proc_sleep(parent, &wait_lk);
     }
 }
+
+int proc_wait(uint64 user_addr)
+{
+    return wait_child(user_addr, 0);
+}
+
+#ifdef OSLAB_PLUS
+void kthread_join(int pid)
+{
+    int reaped = wait_child(0, pid);
+    assert(reaped == pid, "kthread: lost child");
+}
+#endif

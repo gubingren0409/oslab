@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import zlib
 
 
 def demo(body):
@@ -18,7 +19,8 @@ def demo(body):
         rb"MLFQ_PASS workers=5 boosts=\d+ restored=1",
         rb"PIPE_PASS records=192 bytes=14016 eof=1 close=1 restored=1",
         rb"IO_PASS writers=2 records=48 bytes=49152 truncate=3 links=2",
-        rb"DEMO_PASS checks=5 user_pages_restored=1",
+        rb"KTHREAD_PASS workers=4 rounds=8 offset=4 child=91 restored=1",
+        rb"DEMO_PASS checks=6 user_pages_restored=1",
     )
     pos = 0
     for marker in checks:
@@ -35,6 +37,8 @@ def first(send, stress):
     assert b"MAP_RO_FAULT_PASS\n" in observed and observed.endswith(b"same_inode=1\nexit 0\n")
     assert b"_FAIL" not in observed
     if stress:
+        partial = send(b"ktest check", b"KTHREAD_PARTIAL_PASS")
+        assert re.search(rb"children=30 recovered=1\nKTHREAD_PASS .+\nexit 0\n$", partial), partial
         loaded = send(b"schedtest stress", b"MLFQ_PASS workers=22")
         assert re.search(rb"boosts=[1-9]\d* restored=1\nexit 0\n$", loaded), loaded
     snapshot = send(b"ps", b"PID STATE Q TICKS RUNS NAME")
@@ -43,7 +47,11 @@ def first(send, stress):
     assert b"zombie" not in snapshot
     assert send(b"cat abcd.txt|cat|cat|wc", b"13000") == b"0 1 13000\n"
     assert send(b"cat ABCD.txt | grep ZAB | wc", b"5200") == b"0 1 5200\n"
-    assert send(b"ls | grep test | wc", b"9 9 70") == b"9 9 70\n"
+    assert send(b"ls | grep test | wc", b"10 10 76") == b"10 10 76\n"
+    expected = b"".join(f"{zlib.crc32(data):08x}  {name}\n".encode()
+                        for name, data in [("ABCD.txt", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ"*200),
+                                           ("abcd.txt", b"abcdefghijklmnopqrstuvwxyz"*500)])
+    assert send(b"crc32 ABCD.txt abcd.txt", expected) == expected + b"exit 0\n"
     send(b"cd notes")
     send(b"pwd >pipeline")
     assert send(b"cat pipeline", b"/notes") == b"/notes\n"
@@ -75,6 +83,7 @@ def cold(send):
     send(b"echo cold >>pipeline")
     assert send(b"cat pipeline", b"cold") == b"new\nappend\ncold\n"
     assert send(b"wc <pipeline", b"3 3 16") == b"3 3 16\n"
+    assert send(b"crc32 pipeline", b"9a09e17d") == b"9a09e17d  pipeline\nexit 0\n"
 
 
 def control(send):

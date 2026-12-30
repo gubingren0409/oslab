@@ -91,6 +91,8 @@ typedef struct proc
     enum proc_state state;
 #ifdef OSLAB_PLUS
     struct sched_info sched;
+    void (*kentry)(void *);
+    void *karg;
 #endif
 #ifdef OSLAB_MLFQ
     struct proc *ready_next;
