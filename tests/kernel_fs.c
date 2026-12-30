@@ -18,6 +18,60 @@ static void erase_test_inode(inode_t *ip)
 {
     inode_lock(ip); ip->disk_info.nlink=0; inode_rw(ip,true); inode_unlock(ip); inode_put(ip);
 }
+/* Follow the course's three-component path after releasing the inode references. */
+static void nested_path_test(void)
+{
+    char path[] = "///AABBC///aaabb/file.txt", text[] = "This is file context!";
+    char name[MAXLEN_FILENAME], out[32];
+    inode_t *root = inode_get(ROOT_INODE);
+    inode_t *outer = inode_create(INODE_TYPE_DIR, 1, 1);
+    inode_t *inner = inode_create(INODE_TYPE_DIR, 1, 1);
+    inode_t *file = inode_create(INODE_TYPE_DATA, 1, 1);
+    assert(root && outer && inner && file, "nested: create");
+    inode_lock(root);
+    assert(dentry_search(root, ".") == ROOT_INODE, "nested: root");
+    assert(dentry_create(root, outer->inode_num, "AABBC") != (uint32)-1, "nested: outer");
+    inode_unlock(root);
+    inode_lock(outer);
+    assert(dentry_create(outer, inner->inode_num, "aaabb") != (uint32)-1, "nested: inner");
+    inode_unlock(outer);
+    inode_lock(inner);
+    assert(dentry_create(inner, file->inode_num, "file.txt") != (uint32)-1, "nested: file");
+    inode_unlock(inner);
+    inode_lock(file);
+    assert(inode_write_data(file, 0, sizeof(text), text, false) == sizeof(text), "nested: write");
+    inode_unlock(file);
+    inode_put(file);
+    inode_put(inner);
+    inode_put(outer);
+    inode_put(root);
+    buffer_freemem(N_BUFFER);
+
+    file = path_to_inode(path);
+    inner = path_to_parent_inode(path, name);
+    assert(file && inner && !strncmp(name, "file.txt", 9), "nested: lookup");
+    inode_lock(file);
+    assert(inode_read_data(file, 0, sizeof(out), out, false) == sizeof(text), "nested: EOF");
+    assert(!strncmp(out, text, sizeof(text)), "nested: bytes");
+    inode_unlock(file);
+    inode_lock(inner);
+    assert(dentry_delete(inner, name) == file->inode_num, "nested: unlink file");
+    inode_unlock(inner);
+    outer = path_to_inode("/AABBC");
+    inode_lock(outer);
+    assert(dentry_delete(outer, "aaabb") == inner->inode_num, "nested: unlink inner");
+    inode_unlock(outer);
+    root = inode_get(ROOT_INODE);
+    inode_lock(root);
+    assert(dentry_delete(root, "AABBC") == outer->inode_num, "nested: unlink outer");
+    inode_unlock(root);
+    inode_put(root);
+    erase_test_inode(file);
+    erase_test_inode(inner);
+    erase_test_inode(outer);
+    printf("LAB8_PATH_PASS %s %s\n", name, out);
+}
+
 static void kernel_fs_test(void)
 {
     uint32 initial_inodes=allocated_bits(false), initial_blocks=allocated_bits(true);
@@ -53,6 +107,12 @@ static void kernel_fs_test(void)
     assert(inode_read_data(fixture,4090,32,sample,false)==32,"test: fixture read");
     for (int i=0;i<32;i++) assert(sample[i]=='A'+(4090+i)%26,"test: fixture bytes");
     inode_unlock(fixture); inode_put(fixture);
+    fixture=path_to_inode("/abcd.txt");
+    assert(fixture!=NULL,"test: lower-case fixture");
+    inode_lock(fixture);
+    assert(inode_read_data(fixture,0,9,sample,false)==9,"test: lower-case read");
+    assert(!strncmp(sample,"abcdefghi",9),"test: fixture case");
+    inode_unlock(fixture); inode_put(fixture);
 
     inode_t *ip=inode_create(INODE_TYPE_DATA,1,1);
     assert(ip!=NULL,"test: create"); inode_dup(ip);
@@ -84,7 +144,25 @@ static void kernel_fs_test(void)
         for (int j=0;j<32;j++) assert(sample[j]=='A'+((offsets[i]+j)%sizeof(big))%8,"test: big bytes");
     }
     assert(ip->disk_info.index[10] && ip->disk_info.index[11] && ip->disk_info.index[12],"test: all index tiers");
-    inode_print(ip,"big"); inode_unlock(ip); erase_test_inode(ip);
+    inode_print(ip,"big");
+    uint32 number = ip->inode_num;
+    inode_unlock(ip);
+    inode_put(ip);
+    buffer_freemem(N_BUFFER);
+    ip = inode_get(number);
+    inode_lock(ip);
+    assert(ip->disk_info.size == 10000 * sizeof(big), "test: reloaded size");
+    static char back[sizeof(big)];
+    for (uint32 i = 0; i < 10000; i++) {
+        assert(inode_read_data(ip, i * sizeof(big), sizeof(back), back, false) == sizeof(back),
+               "test: full read");
+        for (uint32 j = 0; j < sizeof(back); j++)
+            assert(back[j] == 'A' + j % 8, "test: full content");
+    }
+    assert(inode_read_data(ip, ip->disk_info.size, 1, back, false) == 0, "test: EOF");
+    printf("LAB8_READBACK_PASS bytes=%d\n", ip->disk_info.size);
+    inode_unlock(ip);
+    erase_test_inode(ip);
     assert(allocated_bits(true)==initial_blocks,"test: index/data reclamation");
     printf("LAB8_BIG_PASS\n");
 
@@ -112,6 +190,7 @@ static void kernel_fs_test(void)
     assert(dentry_delete(dir,"file")==file->inode_num,"test: final entry delete"); inode_unlock(dir);
     inode_lock(root); assert(dentry_delete(root,"AAA")==dir->inode_num,"test: detach"); inode_unlock(root); inode_put(root);
     erase_test_inode(file); erase_test_inode(dir);
+    nested_path_test();
     inode_t *held[N_INODE];
     for (int i=0;i<N_INODE;i++) { held[i]=inode_create(INODE_TYPE_DATA,1,1); assert(held[i]!=NULL,"test: cache fill"); }
     assert(inode_create(INODE_TYPE_DATA,1,1)==NULL,"test: cache exhaustion");

@@ -1,0 +1,10 @@
+lab: lab8
+goal: 索引节点、文件数据与路径解析
+requires:
+- Lab7 阶段已实现的进程、锁和内存约定
+changes:
+- modules/inode.yaml
+acceptance:
+- 跨直接、一级、二级索引的数据写入并重新读取，EOF 返回零。
+- 分配最后一个索引后无数据块时不得留下孤立索引。
+- 逐分量解析多层目录，最后一次释放无链接 inode 归还其占用。

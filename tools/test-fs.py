@@ -4,11 +4,31 @@ import argparse
 import pathlib
 import subprocess
 import time
+import re
 import struct
 import os
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = pathlib.Path(os.environ.get("OSLAB_FS_CACHE", str(pathlib.Path.home() / ".cache/ecnu-oslab/lab789")))
+
+def check_image(image):
+    """After deletion, both on-disk bitmaps must contain exactly the mkfs fixtures."""
+    with image.open("rb") as f:
+        sb = struct.unpack("<12I", f.read(48))
+        assert sb[:2] == (0x12341234, 4096) and image.stat().st_size == sb[2] * 4096
+        for first, blocks, bits in ((sb[4], sb[5], 3), (sb[8], sb[9], 7)):
+            f.seek(first * 4096)
+            assert f.read(blocks * 4096) == ((1 << bits) - 1).to_bytes(blocks * 4096, "little")
+        f.seek(sb[10] * 4096)
+        root = f.read(4096)
+        entries = [struct.unpack_from("<60sI", root, i) for i in range(0, 4096, 64)]
+        assert [(name.rstrip(b"\0"), node) for name, node in entries if name[0]] == [
+            (b".", 0), (b"..", 0), (b"ABCD.txt", 1), (b"abcd.txt", 2)]
+        for off, alphabet, count in ((1, b"ABCDEFGHIJKLMNOPQRSTUVWXYZ", 200),
+                                     (3, b"abcdefghijklmnopqrstuvwxyz", 500)):
+            f.seek((sb[10] + off) * 4096)
+            assert f.read(count * 26) == alphabet * count
+
 
 def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"", fs_test=0):
     options = [f"TEST={test}", f"CPUNUM={harts}", f"NBUFFER={buffers}", f"FS_TEST={fs_test}"]
@@ -21,7 +41,7 @@ def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"
                str(target / "kernel/kernel-qemu.elf"), "-m", "130M", "-smp", str(harts),
                "-nographic", "-drive", f"file={image},if=none,format=raw,id=fs0",
                "-device", "virtio-blk-device,drive=fs0,bus=virtio-mmio-bus.0"]
-    log_path = target / "test.log"
+    log_path = target / ("test-" + image.stem + ".log" if fs_test == 2 else "test.log")
     with log_path.open("wb") as log:
         p = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + timeout
@@ -31,7 +51,7 @@ def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"
                 p.stdin.write(input_bytes)
                 p.stdin.flush()
                 input_bytes = b""
-            if marker in text or "panic:" in text or "_FAIL" in text:
+            if marker in text or "panic" in text or "_FAIL" in text:
                 break
             time.sleep(0.1)
         if p.poll() is None:
@@ -39,11 +59,21 @@ def run(test, marker, harts=2, buffers=8, timeout=30, image=None, input_bytes=b"
         p.wait(timeout=5)
         p.stdin.close()
     text = log_path.read_text(errors="replace")
-    assert marker in text and "panic:" not in text and "_FAIL" not in text, text
+    assert marker in text and "panic" not in text and "_FAIL" not in text, text
+    assert sorted(re.findall(r"cpu (\d+) is booting with OpenSBI!",text)) == [str(i) for i in range(harts)], text
     if test == "lab7":
         with image.open("rb") as f:
             f.seek(5000 * 4096)
             assert f.read(4096) == bytes((i * 17 + 3) % 256 for i in range(4096))
+    if test == "lab8":
+        if fs_test == 1:
+            for token in ("LAB8_SMALL_PASS", "LAB8_BIG_PROGRESS chunks=10000",
+                          "LAB8_READBACK_PASS bytes=174940000", "LAB8_BIG_PASS",
+                          "LAB8_PATH_PASS file.txt This is file context!"):
+                assert token in text, text
+        check_image(image)
+    if fs_test == 2:
+        assert re.search(r"LAB8_FULL_PASS pages=\d+\s", text), text
     print(f"PASS {test}, harts={harts}, buffers={buffers}, image={image}", flush=True)
     return text, image
 
@@ -67,6 +97,8 @@ def bitmap_test():
         run("lab7_bitmap", "LAB7_BITMAP_PASS", image=image, timeout=8)
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("test assertions require Python without -O")
     parser = argparse.ArgumentParser()
     parser.add_argument("lab", choices=["lab7", "bitmap", "lab8", "lab8-full"])
     args = parser.parse_args()

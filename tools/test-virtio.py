@@ -11,6 +11,8 @@ parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--harts",type=int,choices=(1,2),default=2)
 parser.add_argument("--rounds",type=int,choices=range(1,11),default=3)
 args=parser.parse_args()
+if not __debug__:
+    parser.error("run without -O")
 if "SYS_get_block" not in (ROOT/"src/user/syscall_num.h").read_text():
     parser.error("Use this test on lab-7/lab-8; Lab9 uses tools/test-fs.py lab9.")
 options=["TEST=lab7_irq",f"CPUNUM={args.harts}","NBUFFER=8"]
@@ -32,7 +34,7 @@ for iteration in range(args.rounds):
             deadline=time.monotonic()+90
             while p.poll() is None and time.monotonic()<deadline:
                 text=log_path.read_text(errors="replace")
-                if "LAB7_IRQ_PASS" in text or "panic:" in text or "_FAIL" in text:
+                if "LAB7_IRQ_PASS" in text or "panic" in text or "_FAIL" in text:
                     break
                 time.sleep(.1)
         finally:
@@ -40,7 +42,7 @@ for iteration in range(args.rounds):
                 p.terminate()
             p.wait(timeout=5)
     text=log_path.read_text(errors="replace")
-    assert "LAB7_IRQ_PASS" in text and "panic:" not in text and "_FAIL" not in text,text
+    assert "LAB7_IRQ_PASS" in text and "panic" not in text and "_FAIL" not in text,text
     assert sorted(re.findall(r"cpu (\d+) is booting with OpenSBI!",text))==[str(i) for i in range(args.harts)]
     with image.open("rb") as f:
         for child in range(4):

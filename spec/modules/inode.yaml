@@ -1,0 +1,28 @@
+module: kernel/fs/inode
+owns: [src/kernel/fs/inode.c, src/kernel/fs/dentry.c]
+state:
+  ref: 内存引用。按 inode 号在缓存内唯一，删除期间拒绝新获取。
+  nlink: 磁盘链接数。nlink 降到零后，已有引用仍能访问文件。
+  index: 10 个直接块，2 个一级索引和 1 个二级索引，每个索引块有 1024 项。
+rules:
+  - 读取或修改磁盘元数据前持有 inode 睡眠锁。缓存锁只保护认领和交还，不跨越睡眠或块 I/O。
+  - 目录使用一个数据块。路径按分量查找，获取下一分量引用后释放上一个。超长名称拒绝，不截断匹配。
+functions:
+  'inode_t *inode_get(uint32 inode_num);':
+    effects: [查找并增加引用，或预留空槽。延迟到 inode_lock 才读盘。]
+    post: [成功返回一个未上锁的引用。非法编号、正在删除或无可用槽返回 NULL。]
+  'void inode_put(inode_t *ip);':
+    pre: [持有引用且已释放该 inode 的睡眠锁。NULL 无操作。]
+    effects: [在同一段睡眠锁保护内判断末次引用并扣减。最后一个无链接引用独占删除，释放全部索引、数据块和 inode 位。]
+    post: [本次引用失效。永久槽的睡眠锁在扣减后释放。]
+  'uint32 inode_read_data(inode_t *ip, uint32 offset, uint32 len, void *dst, bool user);':
+    pre: [已锁定 inode]
+    effects: [按块读取直到 EOF，不为读操作新建索引。]
+    post: [返回复制长度。EOF 返回 0，未传输任何数据即出错返回无符号 -1。]
+  'uint32 inode_write_data(inode_t *ip, uint32 offset, uint32 len, void *src, bool user);':
+    pre: [已锁定 inode]
+    effects: [不允许空洞写。按需创建索引及数据块，失败时回收本次新建但未使用的索引。]
+    post: [写入部分字节则报告实际长度。文件大小至多增长到已完成的末尾。]
+  'inode_t *path_to_parent_inode(char *path, char *name);':
+    pre: [name 可容纳一个文件名]
+    post: [返回父目录引用及末分量，调用者负责 inode_put。失败返回 NULL。]

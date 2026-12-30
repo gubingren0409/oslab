@@ -2,7 +2,7 @@ module: toolchain
 owns: [Makefile, common.mk, kernel.ld, user.ld]
 state:
   default_platform: qemu
-  artifacts: 默认target/qemu；vf2为target/vf2；单核为target/qemu/hart1；TEST和SELFTEST有独立子目录。
+  artifacts: target/<platform>/lab8 下按设备、缓存数量、核数与测试项隔离产物，运行 make -s print-target 查看实际路径。
 rules:
   - 构建、QEMU和GDB只在课程VMware Ubuntu中执行，使用riscv64-linux-gnu-GCC/binutils及-Wall -Werror。
   - 平台只接受qemu或vf2，QEMU只接受1或2核，默认2；VF2使用硬件物理hart1至4。

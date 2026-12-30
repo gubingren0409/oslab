@@ -5,7 +5,7 @@ owns:
 - src/kernel/proc/type.h
 - src/kernel/proc/method.h
 state:
-  proc_list: NPROC个进程槽；UNUSED、EMBRYO、SLEEPING、RUNNABLE、RUNNING、ZOMBIE状态由各自proc.lock保护。
+  proc_list: N_PROC 个进程槽；UNUSED、EMBRYO、SLEEPING、RUNNABLE、RUNNING、ZOMBIE状态由各自proc.lock保护。
   proc_t: 包含lock、state、pid、parent、exit_code、sleep_space、kstack、pgtbl、trapframe、heap_top、ustack_npage、mmap、context、name。
   cpus: 每hart的cpu_t含当前proc、scheduler上下文、noff中断关闭嵌套数和intena最外层关闭前的使能状态。
   context_t: 按ra、sp、s0至s11顺序存放14个uint64，与swtch的保存恢复布局一致。

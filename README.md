@@ -2,6 +2,18 @@
 
 学生：谷秉仁。实验分支：`lab-8`。
 
+## 验收入口
+
+以下命令从 Ubuntu 中的 `lab-8` 根目录执行。整体验收从主分支运行 `python3 verify.py 8`，结果保存在自动创建的独立目录。
+
+`make check` 在单核、双核上执行 [inode 与目录测试](tests/kernel_fs.c)，并测试两种空间耗尽场景。完整写入 174,940,000 字节后，释放引用与非活跃缓存页，重新打开 inode，分块读回并比对全部内容和 EOF。删除后由[独立检查器](tools/test-fs.py)复核实际位图。另一路检查 `/AABBC/aaabb/file.txt` 的绝对路径、父目录、末分量、文件数据和逐层删除。
+
+### 最后一个引用的交接
+
+旧版 `inode_put` 在解开 inode 睡眠锁之后才扣引用。当已删除文件还剩两份引用时，两个执行者可能先后看到 `ref == 2`，都跳过删除。现在[同一次持锁](src/kernel/fs/inode.c)内完成判断和扣减。真正删除时用 `deleting` 阻止新引用，释放缓存自旋锁后再执行磁盘 I/O。该实现也用于 Lab9。双进程强制交错试验通过 Lab9 的两个独立文件描述符执行。
+
+对应的[规格增量](spec/patches/lab8.yaml)列出本阶段新增的接口与检查条件。
+
 ## 实验要求
 
 基于已完成的 Lab7，接入课程 `lab8@0071e8444ce176ffa7132b3cc672bd7f626e6ed4`，实现 inode 生命周期、10 个直接索引与 2 个一级间接索引及 1 个二级间接索引、文件数据读写、目录项和绝对路径解析。原始要求见 [课程文档](docs/course/lab8.md)。
@@ -20,10 +32,9 @@ mkfs 保留 4096 字节块、64 字节磁盘 inode、5 GiB 数据区和 65536 �
 
 ## 运行环境与入口
 
-使用原 VMware Ubuntu 22.04.5、GCC 11.4.0、binutils 2.38、QEMU 5.1.0 / OpenSBI 0.7。Windows `E:\oslab\oslab` 与 Ubuntu `/home/oslab/lab/oslab` 共享同一份源码。以下命令在 Ubuntu 内运行：
+使用原 VMware Ubuntu 22.04.5、GCC 11.4.0、binutils 2.38、QEMU 5.1.0 / OpenSBI 0.7。最终复核直接在虚拟机 ext4 文件系统的独立分支副本中完成。以下命令在 Ubuntu 内运行：
 
 ```sh
-cd /home/oslab/lab/oslab
 python3 tools/test-fs.py lab8
 python3 tools/test-labs.py lab6
 make -j2 PLATFORM=vf2 build
@@ -31,7 +42,7 @@ make -j2 PLATFORM=vf2 build
 
 完整文件测试使用 64 个缓存槽，空间耗尽测试使用 8 槽；另外验证默认 16384 槽配置能够挂载并进入用户态。`FS_TEST=1` 为完整内核文件测试，`FS_TEST=2` 为受限镜像测试，缺省不执行内核测试。
 
-本次完整测试镜像位于 VMware Ubuntu 的 `/dev/shm/ecnu-oslab-lab789`，仍通过 QEMU VirtIO 块设备访问；`OSLAB_FS_CACHE` 可指定测试镜像目录，缺省为 Ubuntu ext4 缓存目录。验收后复制镜像到持久目录并复核位图。此项验证读写与进程重启后数据，不代表具有断电事务保证。
+本轮镜像在 Ubuntu 本地 ext4 文件系统创建，通过 QEMU VirtIO 块设备读写。直接运行测试可用 `OSLAB_FS_CACHE` 指定空目录。主分支脚本在独立临时目录生成稀疏镜像，保留检查结果，结束后移除本次临时镜像。未做断电事务验证。
 
 ## 验证内容
 
@@ -42,7 +53,7 @@ make -j2 PLATFORM=vf2 build
 - 目录项查找、重名拒绝、删除复用、长名称拒绝、多斜杠路径、父目录定位和普通文件不可作为中间目录。
 - 耗尽 64 项 inode 缓存，核对失败分配不泄漏 inode 位；随后全部回收。
 - 18 块和 2068 块受限数据区，覆盖一级及二级索引扩展失败、重复失败和完整删除回收。
-- 单核、双核完整测试，Lab6 十项单/双核回归，默认缓存挂载及 VF2 构建；结果见 [验证记录](docs/verification/lab8.txt)。
+- 单核、双核完整测试，Lab6 十项单/双核回归，默认缓存挂载及 VF2 构建；旧版结果见 [阶段验证记录](docs/verification/lab8.txt)。
 
 课程大文件示例有两处需适配：不能假设连续调用物理页分配就得到递增连续地址，改用独立静态测试缓冲区；大文件读回对象使用 `ip_2`，修正示例误写的 `ip_1`。测试规模与有效断言保留。
 
