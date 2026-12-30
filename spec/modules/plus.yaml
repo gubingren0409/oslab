@@ -1,0 +1,58 @@
+module: lab9/plus
+owns:
+  - src/kernel/mem/buddy.c
+  - src/kernel/mem/filemap.c
+  - src/kernel/proc/mlfq.c
+  - src/kernel/syscall/filecrc.c
+  - src/kernel/fs/pipe.c
+  - src/kernel/fs/volume.h
+  - src/kernel/fs/fat12.c
+  - src/kernel/fs/fatblob.S
+  - src/kernel/fs/vfs.c
+  - src/user/cowtest.c
+  - src/user/ps.c
+  - src/user/procinfo.h
+  - src/user/schedtest.c
+  - src/user/pipetest.c
+  - src/user/wc.c
+  - src/user/grep.c
+  - src/user/stream.h
+  - src/user/maptest.c
+  - src/user/iotest.c
+  - src/user/demo.c
+  - src/user/ktest.c
+  - src/user/crc32.c
+  - src/user/fattest.c
+  - src/user/pipeline.c
+  - src/user/pipeline.h
+  - tests/fat12_host.c
+  - tools/mkfat12.py
+  - tools/test-fat.py
+  - tools/plus_checks.py
+  - tools/check-spec.py
+state:
+  scope: PLUS=1 才使用本模块。COW 和 MLFQ 默认均为 1，可以单独置 0 与直接复制、轮转调度对照。
+  memory: 内核池仍为 1024 页，按物理地址合并伙伴。用户页位图和附加引用数共同表示所有权。
+  scheduling: 三级 FIFO 时间片分别为 1、2、4 个 tick，入队满 12 个时钟周期的队首可获优先选择。
+  files: 进程持有打开文件，文件映射区域独立持有 inode。TEST=shell 挂载内嵌只读 FAT12 卷到 /fat。
+rules:
+  - 普通 fork 直接复制用户页。启用 COW 后只对可写来源写保护，原只读代码不得升级权限。父页表修改推迟到子页表构造成功后。
+  - 用户写故障与内核 copyout 采用同一分离规则。共享页要先复制再撤销旧引用，最后的所有者可原地恢复写权限。
+  - 持进程锁入就绪队列。出队先释放就绪队列锁再取进程锁。每个可运行进程最多在队列中出现一次。
+  - 文件映射按需读入私有页。close 或 unlink 不撤销已有映射。私有写不回写，不提供 MAP_SHARED。
+  - 同一 inode 上的追加从取文件末尾到写入完成保持串行。只读卷拒绝目录修改、截断和写入。
+  - 失去全部写端后，管道中剩余字节读完即 EOF。创建 Shell 管道的父进程先关管道端，再等待子进程。
+functions:
+  'void *pmem_alloc_order(unsigned order);':
+    post: [返回按页块大小对齐的清零连续块，资源不足返回 NULL。]
+  'uint64 uvm_mapfile(inode_t *ip, uint64 offset, uint64 bytes, bool writable);':
+    pre: [文件可读，偏移页对齐，长度非零且在文件范围内。]
+    post: [失败返回 0，成功保留虚拟区间并取得文件引用，暂不装入物理页。]
+  'int uvm_file_fault(uint64 addr, int access);':
+    effects: [只处理区间内权限允许的空叶项。按页读入，尾页未使用部分清零，短读或建表失败归还新页。]
+  'uint64 sys_filecrc(void);':
+    effects: [最多启动 4 个内核线程。每个线程独立读取一份文件，保持打开文件的偏移不变。]
+    post: [启动部分失败也等待全部已启动线程后才能返回，不能消耗调用者的用户子进程。]
+  'uint32 pipe_io(struct pipe *p, uint32 len, uint64 addr, bool write);':
+    effects: [不超过 512 字节的写入等待整条记录可容纳，读写者通过同一管道对象睡眠与唤醒。]
+    post: [返回实际传输字节数。没有读者时写者退出等待。]

@@ -15,6 +15,7 @@
 | 基础演示检查 | `make check-demo` | 内存盘、两种 Shell 启动方式及 QEMU/VF2 镜像核对 |
 | 现场自动演示 | `make present` | 启动 QEMU，执行 7 项用户态检验、管道、跨卷文件操作和 ELF 加载 |
 | 交互拓展 | `make showcase` | Shell 中输入 `demo`、`free`、`ps`，也可指定 `CPUNUM=1` 或 `4` |
+| 规格与二进制核对 | `make check-spec` | 检查源文件归属、用户调用号和五组内核 ELF 中实际链接的分发表。此目标另需 PyYAML |
 | 拓展回归 | `make check-plus` | 写时复制与调度四组对照、内存压力、FAT12 和磁盘重启 |
 
 [现场操作与解释](docs/demo.md)给出了完整输入和正常输出。[用户态 Shell](src/user/sh.c)由一个独立的初始程序调用 `exec("/sh", ...)` 装载。命令解析、显示目录、文件操作和等待子进程均通过课程接口完成。普通 `make run` 保留助教规定的流程。

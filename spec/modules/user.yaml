@@ -5,6 +5,15 @@ owns:
   - src/user/syscall_arch.h
   - src/user/syscall_num.h
   - src/user/help.c
+  - src/user/help.h
+  - src/user/test_1.c
+  - src/user/test_2.c
+  - src/user/test_3.c
+  - src/user/test_4.c
+  - src/user/edge.c
+  - src/user/elfprobe.c
+  - src/user/fsprobe.c
+  - src/user/persistprobe.c
   - src/user/syscall.c
   - src/user/sh.c
   - tests/user/shell.c

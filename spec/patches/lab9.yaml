@@ -4,7 +4,16 @@ requires:
 - Lab8 阶段已实现的进程、锁和内存约定
 changes:
 - modules/file.yaml
+- modules/boot.yaml
+- modules/user.yaml
+- modules/syscall.yaml
+- modules/toolchain.yaml
+- modules/plus.yaml
 acceptance:
 - fork 继承 cwd 及文件引用。exec 失败不破坏调用者，成功在 ELF 入口接收参数。
 - 顺序 fork、exec、wait 四个课程程序，设备、硬链接和重启后读回结果正确。
 - 两个独立打开引用在 unlink 后仍可通信。并发关闭后 inode 可复用，位图无遗留。
+optional:
+- make check-spec 对比各配置的链接结果、调用号、空槽和源文件归属，保留旧测试的 61、62 号。
+- make check-plus 使用同一用户程序和两份相同卷分别比较 COW 与反馈调度开关。覆盖单、双、四核，保留只读写入故障和资源不足回滚断言。
+- make present 在内存盘中运行用户态七组检查。内存盘重启后不保留写入，持久性另由 VirtIO 跨核数重启验证。

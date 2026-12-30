@@ -81,6 +81,8 @@ make check-plus
 python3 -B tools/test-fat.py --external
 ```
 
+[拓展规格](../spec/modules/plus.yaml)约定各子系统的所有权和接口。[调用号表](../spec/modules/syscall.yaml)中分别列出课程、拓展和兼容程序。可单独执行 `make check-spec`（需 PyYAML）。[核对程序](../tools/check-spec.py)从交叉编译器读取用户头文件宏，从最终内核 ELF 的加载段读取每个函数指针，按符号地址逐槽核对，包括编号 0 和未使用的间隙。结果写入 `target/spec/slots.json`。这项检查覆盖实际链接关系，运行行为由下列测试验证。
+
 普通编译保留 [1–22 号课程接口](../src/user/syscall_num.h)。`PLUS=1` 才打开 23–29 号查询、管道、重定向、获取路径、映射和校验接口。`make present` 默认打开写时复制和反馈调度。拓展目标位于 `target/qemu/lab9/plus` 和 `target/vf2/lab9/plus`，磁盘、内核和 ELF 与普通版分开。直接调试磁盘 Shell 时使用 `make shell PLUS=1`，已有磁盘会保留，更新用户 ELF 后应指定一个新的 `DISKIMG`。
 
 | 检查 | 主动制造的条件 | 成功依据 |

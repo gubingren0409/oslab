@@ -1,11 +1,12 @@
 module: toolchain
-owns: [Makefile, common.mk, kernel.ld, user.ld, user_test.ld]
+owns: [Makefile, common.mk, kernel.ld, user.ld, user_test.ld, src/mkfs/mkfs.c]
 state:
   default_platform: qemu
   artifacts: target/<platform>/lab9 下按设备、缓存数量、核数与测试项隔离产物，运行 make -s print-target 查看实际路径。
 rules:
   - 构建、QEMU和GDB只在课程VMware Ubuntu中执行，使用riscv64-linux-gnu-GCC/binutils及-Wall -Werror。
-  - 平台只接受qemu或vf2，QEMU只接受1或2核，默认2；VF2使用硬件物理hart1至4。
+  - 平台只接受 qemu 或 vf2。QEMU 默认双核，允许单核，PLUS=1 还允许四核。VF2 使用物理 hart 1 至 4。
+  - 默认构建 PLUS=0。present 和 showcase 默认启用 PLUS。COW、MLFQ 在 PLUS 下可独立关闭，四种组合各有单独的构建目录。
   - 内嵌 initcode 从 0x1000 开始且不超过一页。磁盘用户 ELF 由 user_test.ld 链接，按 PT_LOAD 段装载；用户代码禁用small-data；内嵌头文件由当前平台镜像生成。
   - 两平台均有ELF；VF2额外生成标准64字节RISC-V Image头的bin，入口0x40200000，text_offset为0x200000。
   - Image有效长度包含BSS占用，分配池不进入文件；首次入口清BSS、次级入口不清BSS。

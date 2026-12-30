@@ -1,5 +1,5 @@
 module: kernel/boot
-owns: [src/kernel/boot/entry.S, src/kernel/boot/start.c, src/kernel/main.c]
+owns: [src/kernel/boot/entry.S, src/kernel/boot/start.c, src/kernel/main.c, src/kernel/lib/cpu.c, src/kernel/lib/reset_vf2.c]
 state:
   CPU_stack: 按物理hart ID索引的独立4096字节早期栈，整体16字节对齐。
   boot_hartid: 初次入口清BSS后写入的启动物理hart ID。

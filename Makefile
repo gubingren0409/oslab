@@ -321,6 +321,10 @@ clean:
 check:
 	python3 tools/test-fs.py lab9
 
+.PHONY: check-spec
+check-spec:
+	python3 -B tools/check-spec.py
+
 .PHONY: check-plus
 check-plus:
 	python3 -B tools/check-ramdisk.py --plus

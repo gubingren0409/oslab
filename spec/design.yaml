@@ -12,7 +12,8 @@ machine:
   harts:
     default: 2
     allowed: [1, 2]
-    scope: QEMU可运行1或2核；VF2使用物理hart ID 1至4与5个数组槽，继承Lab5平台配置。
+    plus_allowed: [1, 2, 4]
+    scope: QEMU 默认可用 1 或 2 核，PLUS=1 额外允许 4 核。VF2 使用物理 hart 1 至 4 和 5 个数组槽。
   platforms:
     qemu:
       ram_base: 0x80000000
@@ -20,6 +21,7 @@ machine:
       managed_end: 0x88200000
       active_harts: [0, 1]
       hart_slots: 2
+      plus_hart_slots: [1, 2, 4]
       timebase_hz: 10000000
     vf2:
       ram_base: 0x40000000
@@ -29,7 +31,7 @@ machine:
       hart_slots: 5
       timebase_hz: 4000000
 rules:
-  - 本规范定义阶段需求，源码与旧文本的差异按本规范修正。
+  - 下列规则描述默认内核。PLUS=1 的差异见 modules/plus.yaml，常规课程入口保持不变。
   - 启动hart初始化进程表并发布首进程为RUNNABLE；所有有效hart进入scheduler，进程锁跨swtch交接。
   - 进程地址空间以heap_top、ustack_npage和mmap链描述，元数据只在映射操作成功后发布。
   - 用户输入或资源不足返回服务失败；无法恢复的用户异常经proc_exit转为ZOMBIE；内核不变量错误panic。

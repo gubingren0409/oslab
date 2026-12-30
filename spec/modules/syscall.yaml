@@ -3,8 +3,13 @@ owns:
   - src/kernel/syscall/syscall.c
   - src/kernel/syscall/sysfunc.c
   - src/kernel/syscall/sysfile.c
+  - src/kernel/syscall/sysfs.c
+abi:
+  course: [brk, mmap, munmap, fork, wait, exit, sleep, getpid, exec, open, close, read, write, lseek, dup, fstat, get_dentries, mkdir, chdir, print_cwd, link, unlink]
+  plus: [vmstat, ps, pipe, dup2, getcwd, mapfile, filecrc]
+  legacy: [print_str, print_int]
 state:
-  syscall_table: 以 src/user/syscall_num.h 为准。1 至 3 管理内存，4 至 9 管理进程，10 至 22 管理文件及目录。61、62 仅供旧测试，63 仅供 SELFTEST。
+  syscall_table: 以 src/user/syscall_num.h 为准。1 至 3 管理内存，4 至 9 管理进程，10 至 22 管理文件及目录。23 到 29 仅在 PLUS=1 时开放。61、62 仅供旧测试，63 仅供 SELFTEST。sysfs.c 的早期块接口不在 Lab9 分发表中。
 rules:
   - a7为64位调用号，a0至a5为参数，a0为返回值；仅usertrap推进PC一次4字节。
   - 分发表检查完整64位编号；未知号返回-1；所有用户指针经uvm访问。
